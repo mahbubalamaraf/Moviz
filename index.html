@@ -200,8 +200,14 @@ async function pick(x){
   clearRes();
   const my=seq;
   $('name').value=x.name;pic=x.pic;$('when').value='';$('note').value='';$('poster').value='';
-  let date=x.date,stamp='',ep=null;
+  let date=x.date,stamp='',ep=null,digital='';
   try{
+    if(x.type==='movie'){
+      // TMDB release type 4 = digital; take the earliest upcoming one
+      const d=await tmdb('movie/'+x.id+'/release_dates');
+      digital=d.results.flatMap(c=>c.release_dates).filter(v=>v.type===4).map(v=>v.release_date.slice(0,10)).filter(v=>Date.parse(v+'T00:00')>Date.now()).sort()[0]||'';
+      if(digital){date=digital;$('note').value='Digital release'}
+    }
     if(x.type==='tv'){ep=(await tmdb('tv/'+x.id)).next_episode_to_air;if(ep)date=ep.air_date}
     if(x.type==='maze'){
       const d=await get('https://api.tvmaze.com/shows/'+x.id+'?embed=nextepisode');
@@ -212,7 +218,7 @@ async function pick(x){
   if(my!==seq)return;
   if(ep)$('note').value='Season '+(ep.season_number||ep.season)+', Episode '+(ep.episode_number||ep.number);
   const at=Date.parse(stamp||(date?date+'T00:00':''));
-  if(at>Date.now()){$('when').value=local(at);$('msg').textContent='Date filled in. Please check the time.'}
+  if(at>Date.now()){$('when').value=local(at);$('msg').textContent=(digital?'Digital date':'Date')+' filled in. Please check it.'}
   else $('msg').textContent='No upcoming date found. Set it yourself.';
 }
 $('dlg').addEventListener('close',clearRes);
