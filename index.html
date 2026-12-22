@@ -45,9 +45,14 @@ button{font-size:13px}
 label{font-size:12px}
 input{font-size:14px}
 #add{padding:9px 18px;font-size:12px}
+#by{font-size:9px;color:var(--dim);margin:-8px 0 8px}
+.act button{font-size:10px;padding:5px 10px}
+#add{transition:opacity .2s}
+#add.hide{opacity:0;pointer-events:none}
 </style>
 </head>
 <body>
+<div id="by">Made with Robin❤️</div>
 <nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button></nav>
 <main id="list"></main>
 <button id="add" class="main">+ Add reminder</button>
@@ -62,7 +67,6 @@ input{font-size:14px}
 <div class="act"><button type="button" id="cancel">Cancel</button><button class="main">Save</button></div>
 <small id="msg"></small>
 <label id="keybox">TMDB API key (needed for movie search)<input id="key" autocomplete="off"></label>
-<small>This product uses the TMDB API but is not endorsed or certified by TMDB. Without a key, series search uses TVmaze.</small>
 </form>
 </dialog>
 
@@ -222,6 +226,8 @@ async function pick(x){
   else $('msg').textContent='No upcoming date found. Set it yourself.';
 }
 $('dlg').addEventListener('close',clearRes);
+let lastY=0;
+addEventListener('scroll',()=>{$('add').classList.toggle('hide',scrollY>lastY&&scrollY>10);lastY=scrollY},{passive:true});
 render();
 setInterval(tick,1000);
 </script>
