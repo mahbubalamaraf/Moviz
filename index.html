@@ -7,7 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#eef0f7;--card:#fff;--ink:#191c33;--dim:#646a86;--line:#d9dcea;--hi:#5b3df5}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#12142a;--card:#1d2040;--ink:#eef0ff;--dim:#a3a8cb;--line:#33376a;--hi:#8f7aff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#12142a;--card:#1d2040;--ink:#eef0ff;--dim:#a3a8cb;--line:#33376a;--hi:#8f7aff}
 *{box-sizing:border-box;margin:0;font-weight:600!important}
 body{background:var(--bg);color:var(--ink);font-family:'Google Sans Code',monospace;padding:calc(20px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));max-width:520px;margin:auto}
 h1{font-size:26px;margin-bottom:16px}
@@ -49,11 +49,19 @@ input{font-size:14px}
 .act button{font-size:10px;padding:5px 10px}
 #add{transition:opacity .2s}
 #add.hide{opacity:0;pointer-events:none}
+nav{grid-template-columns:repeat(4,1fr);gap:5px}
+nav button{font-size:11px;padding:8px 2px}
+.sec{font-size:14px;margin:8px 0}
+body{padding-top:6px}
+#by{margin:0 0 6px}
+#head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+#by{margin:0}
+#theme{font-size:13px;padding:2px 8px}
 </style>
 </head>
 <body>
-<div id="by">Made with Robin❤️</div>
-<nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button></nav>
+<div id="head"><div id="by">Made with Robin❤️</div><button type="button" id="theme" aria-label="Change color"></button></div>
+<nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button><button type="button" data-tab="upcoming">Upcoming</button><button type="button" data-tab="watched">Watched</button></nav>
 <main id="list"></main>
 <button id="add" class="main">+ Add reminder</button>
 
@@ -73,45 +81,142 @@ input{font-size:14px}
 <script>
 const $=id=>document.getElementById(id);
 const KEY='movieReminders';
-let items=[],editing=null,pic='',tab='movie';
+let items=[],editing=null,pic='',tab='movie',formKind='movie',src=null,autoAt='',timer,seq=0,lastY=0;
 try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const getKey=()=>{try{return localStorage.getItem('tmdbKey')||''}catch(e){return ''}};
+const kind=x=>x.kind||(/^Season /.test(x.note)?'series':'movie');
+const local=ms=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16);
+const IMG='https://image.tmdb.org/t/p/w200';
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+function btn(text,fn){const b=el('button','',text);b.type='button';b.onclick=fn;return b}
 
 function save(){
-  try{localStorage.setItem(KEY,JSON.stringify(items));return true}
+  try{localStorage.setItem(KEY,JSON.stringify(items))}
   catch(e){alert('Not saved. Remove some posters to free up space.');return false}
+  notify();return true;
 }
-function el(tag,cls,text){
-  const e=document.createElement(tag);
-  if(cls)e.className=cls;
-  if(text!==undefined)e.textContent=text;
-  return e;
+// native notifications (APK only); calls are queued so they never overlap
+let queue=Promise.resolve();
+function notify(){
+  const N=window.Capacitor&&Capacitor.Plugins.LocalNotifications;
+  if(!N)return;
+  queue=queue.then(async()=>{
+    let p=await N.checkPermissions();
+    if(p.display!=='granted')p=await N.requestPermissions();
+    if(p.display!=='granted')return;
+    const old=await N.getPending();
+    if(old.notifications.length)await N.cancel({notifications:old.notifications.map(n=>({id:n.id}))});
+    const list=items.filter(x=>!x.watched&&x.at>Date.now()).sort((a,b)=>a.at-b.at).slice(0,100)
+      .map((x,i)=>({id:i+1,title:x.name,body:(x.note?x.note+' · ':'')+'Released now!',schedule:{at:new Date(x.at),allowWhileIdle:true}}));
+    if(list.length)await N.schedule({notifications:list});
+  }).catch(()=>{});
 }
+
+async function get(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+  const r=await fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t));if(!r.ok)throw r.status;return r.json()}
+const tmdb=(path,q='')=>get('https://api.themoviedb.org/3/'+path+'?api_key='+encodeURIComponent(getKey())+q);
+// latest release info for a title
+const HALL=[2,3],DIGITAL=[4];
+// earliest release of the given types from today up to 'days' ahead
+async function release(id,types,days=3650){
+  const d=await tmdb('movie/'+id+'/release_dates'),from=local(Date.now()).slice(0,10),to=local(Date.now()+days*86400000).slice(0,10);
+  return d.results.flatMap(c=>c.release_dates).filter(v=>types.includes(v.type)).map(v=>v.release_date.slice(0,10)).filter(v=>v>=from&&v<=to).sort()[0]||'';
+}
+// first-ever release of these types, only if it is after today and within 'days'
+async function firstRelease(id,types,days){
+  const d=await tmdb('movie/'+id+'/release_dates'),today=local(Date.now()).slice(0,10),to=local(Date.now()+days*86400000).slice(0,10);
+  const first=d.results.flatMap(c=>c.release_dates).filter(v=>types.includes(v.type)).map(v=>v.release_date.slice(0,10)).sort()[0]||'';
+  return first>today&&first<=to?first:'';
+}
+async function lookup(x){
+  let date=x.date||'',stamp='',note='';
+  if(x.type==='movie'){
+    const m=await tmdb('movie/'+x.id);
+    date=m.release_date;
+    if(x.rel!=='hall'){
+      const dig=await release(x.id,DIGITAL);
+      if(dig){date=dig;note='Digital release'}
+    }else{date=await release(x.id,HALL)||date;note='Cinema release'}
+  }else{
+    let ep;
+    if(x.type==='tv'){const d=await tmdb('tv/'+x.id);ep=d.next_episode_to_air;date=ep?ep.air_date:d.first_air_date}
+    else{
+      const d=await get('https://api.tvmaze.com/shows/'+x.id+'?embed=nextepisode');
+      ep=d._embedded&&d._embedded.nextepisode;date=ep?ep.airdate:d.premiered;if(ep)stamp=ep.airstamp;
+    }
+    if(ep)note='Season '+(ep.season_number||ep.season)+', Episode '+(ep.episode_number||ep.number);
+  }
+  return {at:Date.parse(stamp||(date?date+'T00:00':'')),note};
+}
+async function refresh(){
+  for(const it of items.filter(x=>x.src&&x.auto&&!x.watched)){
+    try{
+      const n=await lookup(it.src);
+      if(n.at>Date.now()&&n.at!==it.at){it.at=n.at;it.note=n.note;save();render()}
+    }catch(e){}
+  }
+}
+
 function render(){
   const list=$('list'),now=Date.now();
-  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
   list.textContent='';
-  const kind=x=>x.kind||(/^Season /.test(x.note)?'series':'movie');
-  if(!items.some(x=>kind(x)===tab)){list.append(el('p','empty','No reminders yet. Tap the button below to add one.'));return}
-  // upcoming first
-  items.sort((a,b)=>(a.at<=now)-(b.at<=now)||a.at-b.at);
-  for(const it of items.filter(x=>kind(x)===tab)){
+  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
+  $('add').hidden=tab!=='movie'&&tab!=='series';
+  if(tab==='upcoming')return upcoming();
+  const shown=items.filter(x=>tab==='watched'?x.watched:!x.watched&&kind(x)===tab)
+    .sort((a,b)=>(a.at<=now)-(b.at<=now)||a.at-b.at);
+  if(!shown.length){list.append(el('p','empty',tab==='watched'?'Nothing watched yet.':'No reminders yet.'));return}
+  for(const it of shown){
     const card=el('section','card'),top=el('div','top'),info=el('div','info');
     if(it.pic){const i=el('img');i.src=it.pic;i.alt='';top.append(i)}
     info.append(el('h2','',it.name));
     if(it.note)info.append(el('p','',it.note));
     info.append(el('p','',new Date(it.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})));
     top.append(info);card.append(top);
-    const t=el('div');t.dataset.at=it.at;card.append(t);
-    const act=el('div','act'),ed=el('button','','Edit'),del=el('button','','Delete');
-    ed.onclick=()=>open(it);
-    del.onclick=()=>{
-      // tap twice to delete
+    if(tab!=='watched'){const t=el('div');t.dataset.at=it.at;card.append(t)}
+    const act=el('div','act');
+    act.append(btn(it.watched?'Undo':'Watched',()=>{it.watched=!it.watched;save();render()}));
+    if(!it.watched)act.append(btn('Edit',()=>openForm(it)));
+    const del=btn('Delete',()=>{
       if(del.dataset.sure){items=items.filter(x=>x!==it);save();render()}
       else{del.dataset.sure=1;del.textContent='Confirm?'}
-    };
-    act.append(ed,del);card.append(act);list.append(card);
+    });
+    act.append(del);card.append(act);list.append(card);
   }
   tick();
+}
+async function upcoming(){
+  const list=$('list');
+  if(!getKey()){list.append(el('p','empty','Add your TMDB API key first (Movies > Add reminder).'));return}
+  list.append(el('p','empty','Loading...'));
+  const from=local(Date.now()).slice(0,10),to=local(Date.now()+40*86400000).slice(0,10);
+  const movies=async(types,rel)=>{
+    const d=await tmdb('discover/movie','&sort_by=popularity.desc&with_release_type='+types.join('%7C')+'&release_date.gte='+from+'&release_date.lte='+to);
+    const all=await Promise.all(d.results.map(async x=>({id:x.id,type:'movie',rel,name:x.title,date:await firstRelease(x.id,types,40).catch(()=>''),pic:x.poster_path?IMG+x.poster_path:''})));
+    return all.filter(x=>x.date);
+  };
+  list.textContent='';
+  const section=(title,load)=>{
+    const box=el('div'),state=el('p','empty','Loading...');
+    box.append(el('h2','sec',title),state);list.append(box);
+    load().then(found=>{
+      state.remove();
+      if(!found.length)box.append(el('p','empty','Nothing in the next 40 days.'));
+      found.sort((a,b)=>a.date.localeCompare(b.date)).forEach(d=>{
+        const card=el('section','card'),top=el('div','top'),info=el('div','info');
+        if(d.pic){const p=el('img');p.src=d.pic;p.alt='';top.append(p)}
+        info.append(el('h2','',d.name),el('p','',new Date(d.date+'T00:00').toLocaleDateString('en-GB',{dateStyle:'medium'})));
+        top.append(info,btn('Remind',()=>{openForm(null,d.type==='movie'?'movie':'series');pick(d)}));
+        card.append(top);box.append(card);
+      });
+    }).catch(e=>{
+      state.textContent=e===401?'Wrong API key.':'Could not load. Tap the Upcoming tab to try again.';
+    });
+  };
+  section('Cinema releases',()=>movies(HALL,'hall'));
+  section('Digital releases',()=>movies(DIGITAL,'digital'));
+  section('New series',()=>tmdb('discover/tv','&sort_by=popularity.desc&first_air_date.gte='+from+'&first_air_date.lte='+to)
+    .then(t=>t.results.slice(0,10).map(x=>({id:x.id,type:'tv',name:x.name,date:x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''}))));
 }
 function tick(){
   document.querySelectorAll('[data-at]').forEach(box=>{
@@ -119,70 +224,43 @@ function tick(){
     if(s<=0){box.className='out';box.textContent='Released! 🎬';return}
     const v=[Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60];
     box.className='time';box.textContent='';
-    ['Days','Hours','Mins','Secs'].forEach((n,i)=>{
-      const d=el('div');
-      d.append(el('b','',String(v[i]).padStart(2,'0')),el('span','',n));
-      box.append(d);
-    });
+    ['Days','Hours','Mins','Secs'].forEach((n,i)=>{const d=el('div');d.append(el('b','',String(v[i]).padStart(2,'0')),el('span','',n));box.append(d)});
   });
 }
-function open(it){
+
+const showKey=()=>$('keybox').hidden=!!getKey();
+function clearRes(){clearTimeout(timer);seq++;$('res').textContent='';$('msg').textContent=''}
+function openForm(it,k){
   clearRes();editing=it||null;
-  $('name').parentNode.firstChild.textContent=tab==='movie'?'Movie name':'Series name';
+  formKind=it?kind(it):k||(tab==='series'?'series':'movie');
   $('form').reset();$('key').value=getKey();showKey();
-  pic=it?it.pic:'';
-  if(it){
-    $('name').value=it.name;$('note').value=it.note;
-    const d=new Date(it.at-new Date(it.at).getTimezoneOffset()*60000);
-    $('when').value=d.toISOString().slice(0,16);
-  }
+  $('name').parentNode.firstChild.textContent=formKind==='movie'?'Movie name':'Series name';
+  pic=it?it.pic:'';src=it?it.src||null:null;autoAt=it&&it.auto?local(it.at):'';
+  if(it){$('name').value=it.name;$('note').value=it.note;$('when').value=local(it.at)}
   $('dlg').showModal();
 }
-// shrink uploads to save space
-$('poster').onchange=e=>{
-  const f=e.target.files[0];if(!f)return;
-  const img=new Image();
-  img.onload=()=>{
-    const c=document.createElement('canvas'),w=200;
-    c.width=w;c.height=Math.round(img.height*w/img.width);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    pic=c.toDataURL('image/jpeg',.75);
-    URL.revokeObjectURL(img.src);
-  };
-  img.src=URL.createObjectURL(f);
-};
-$('form').onsubmit=e=>{
-  e.preventDefault();
-  const data={name:$('name').value.trim(),note:$('note').value.trim(),at:new Date($('when').value).getTime(),pic,kind:tab};
-  if(!data.name)return;
-  const before=items.map(x=>({...x}));
-  if(editing)Object.assign(editing,data);else items.push(data);
-  if(!save()){items=before;render();return}
-  $('dlg').close();render();
-};
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
-$('add').onclick=()=>open();
-$('cancel').onclick=()=>$('dlg').close();
-
-let timer,seq=0;
-const getKey=()=>{try{return localStorage.getItem('tmdbKey')||''}catch(e){return ''}};
-$('key').value=getKey();
-const showKey=()=>$('keybox').hidden=!!getKey();
-$('key').onchange=()=>{try{localStorage.setItem('tmdbKey',$('key').value.trim())}catch(e){}showKey();if($('key').value.trim())$('name').oninput()};
-async function get(u){const r=await fetch(u);if(!r.ok)throw r.status;return r.json()}
-const tmdb=(path,q='')=>get('https://api.themoviedb.org/3/'+path+'?api_key='+encodeURIComponent($('key').value.trim())+q);
-function clearRes(){clearTimeout(timer);seq++;$('res').textContent='';$('msg').textContent=''}
-$('name').oninput=()=>{
+async function pick(x){
+  clearRes();const my=seq;
+  $('name').value=x.name;pic=x.pic;src={id:x.id,type:x.type,date:x.date,rel:x.rel};autoAt='';
+  $('when').value='';$('note').value='';$('poster').value='';
+  let n;
+  try{n=await lookup(x)}catch(e){n={at:Date.parse(x.date+'T00:00'),note:''}}
+  if(my!==seq)return;
+  $('note').value=n.note;
+  if(n.at>Date.now()){autoAt=$('when').value=local(n.at);$('msg').textContent='Date filled in. Please check it.'}
+  else $('msg').textContent='No upcoming date found. Set it yourself.';
+}
+function search(){
   clearRes();
-  const q=$('name').value.trim(),my=seq;
+  const q=$('name').value.trim(),my=seq,movie=formKind==='movie';
   if(q.length<2)return;
   timer=setTimeout(async()=>{
     try{
+      if(movie&&!getKey()){$('msg').textContent='Add your TMDB API key below to search movies.';return}
       let found;
-      if(tab==='movie'&&!$('key').value.trim()){$('msg').textContent='Add your TMDB API key below to search movies.';return}
-      if($('key').value.trim()){
-        const d=await tmdb('search/'+(tab==='movie'?'movie':'tv'),'&query='+encodeURIComponent(q));
-        found=d.results.map(x=>({id:x.id,type:tab==='movie'?'movie':'tv',name:x.title||x.name,date:x.release_date||x.first_air_date,pic:x.poster_path?'https://image.tmdb.org/t/p/w200'+x.poster_path:''}));
+      if(getKey()){
+        const d=await tmdb('search/'+(movie?'movie':'tv'),'&query='+encodeURIComponent(q));
+        found=d.results.map(x=>({id:x.id,type:movie?'movie':'tv',name:x.title||x.name,date:x.release_date||x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''}));
       }else{
         const d=await get('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q));
         found=d.map(({show:x})=>({id:x.id,type:'maze',name:x.name,date:x.premiered,pic:x.image?x.image.medium:''}));
@@ -190,45 +268,51 @@ $('name').oninput=()=>{
       if(my!==seq)return;
       if(!found.length)$('msg').textContent='No match found. You can type the details yourself.';
       found.slice(0,6).forEach(x=>{
-        const b=el('button');b.type='button';
+        const b=btn('',()=>pick(x));
         if(x.pic){const i=el('img');i.src=x.pic;i.alt='';b.append(i)}
         b.append(el('span','',x.name+(x.date?' ('+x.date.slice(0,4)+')':'')));
-        b.onclick=()=>pick(x);
         $('res').append(b);
       });
     }catch(e){if(my===seq){if(e===401)$('keybox').hidden=false;$('msg').textContent=e===401?'Wrong API key. Paste it again below.':'Search failed. Check your internet.'}}
   },400);
-};
-const local=ms=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16);
-async function pick(x){
-  clearRes();
-  const my=seq;
-  $('name').value=x.name;pic=x.pic;$('when').value='';$('note').value='';$('poster').value='';
-  let date=x.date,stamp='',ep=null,digital='';
-  try{
-    if(x.type==='movie'){
-      // TMDB release type 4 = digital; take the earliest upcoming one
-      const d=await tmdb('movie/'+x.id+'/release_dates');
-      digital=d.results.flatMap(c=>c.release_dates).filter(v=>v.type===4).map(v=>v.release_date.slice(0,10)).filter(v=>Date.parse(v+'T00:00')>Date.now()).sort()[0]||'';
-      if(digital){date=digital;$('note').value='Digital release'}
-    }
-    if(x.type==='tv'){ep=(await tmdb('tv/'+x.id)).next_episode_to_air;if(ep)date=ep.air_date}
-    if(x.type==='maze'){
-      const d=await get('https://api.tvmaze.com/shows/'+x.id+'?embed=nextepisode');
-      ep=d._embedded&&d._embedded.nextepisode;
-      if(ep){date=ep.airdate;stamp=ep.airstamp}
-    }
-  }catch(e){}
-  if(my!==seq)return;
-  if(ep)$('note').value='Season '+(ep.season_number||ep.season)+', Episode '+(ep.episode_number||ep.number);
-  const at=Date.parse(stamp||(date?date+'T00:00':''));
-  if(at>Date.now()){$('when').value=local(at);$('msg').textContent=(digital?'Digital date':'Date')+' filled in. Please check it.'}
-  else $('msg').textContent='No upcoming date found. Set it yourself.';
 }
+$('name').oninput=search;
+$('key').onchange=()=>{try{localStorage.setItem('tmdbKey',$('key').value.trim())}catch(e){}showKey();if(getKey())search()};
+// shrink uploads to save space
+$('poster').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const img=new Image();
+  img.onload=()=>{
+    const c=document.createElement('canvas');c.width=200;c.height=Math.round(img.height*200/img.width);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    pic=c.toDataURL('image/jpeg',.75);URL.revokeObjectURL(img.src);
+  };
+  img.src=URL.createObjectURL(f);
+};
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const when=$('when').value;
+  const data={name:$('name').value.trim(),note:$('note').value.trim(),at:new Date(when).getTime(),pic,kind:formKind,src,auto:!!src&&when===autoAt};
+  if(!data.name)return;
+  const before=items.map(x=>({...x}));
+  if(editing)Object.assign(editing,data);else items.push(data);
+  if(!save()){items=before;render();return}
+  tab=formKind;$('dlg').close();render();
+};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+$('add').onclick=()=>openForm();
+$('cancel').onclick=()=>$('dlg').close();
 $('dlg').addEventListener('close',clearRes);
-let lastY=0;
 addEventListener('scroll',()=>{$('add').classList.toggle('hide',scrollY>lastY&&scrollY>10);lastY=scrollY},{passive:true});
-render();
+function setTheme(t){
+  document.documentElement.dataset.theme=t;
+  $('theme').textContent=t==='dark'?'☀️':'🌙';
+}
+let theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+try{theme=localStorage.getItem('theme')||theme}catch(e){}
+setTheme(theme);
+$('theme').onclick=()=>{theme=theme==='dark'?'light':'dark';setTheme(theme);try{localStorage.setItem('theme',theme)}catch(e){}};
+render();notify();refresh();
 setInterval(tick,1000);
 </script>
 </body>
