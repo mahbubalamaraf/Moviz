@@ -20,7 +20,7 @@ h1{font-size:26px;margin-bottom:16px}
 .time{display:grid;grid-template-columns:repeat(4,1fr);margin:12px 0;border-block:2px dashed var(--line);padding:10px 0;text-align:center}
 .time b{display:block;font-size:26px;color:var(--hi);font-variant-numeric:tabular-nums}
 .time span{font-size:12px;color:var(--dim)}
-.out{margin:12px 0;font-size:20px;font-weight:700;color:var(--hi)}
+.out{margin:12px 0;font-size:20px;font-weight:700;color:#e5202e}
 .act{display:flex;gap:8px;justify-content:flex-end}
 button{font:600 15px 'Google Sans Code',monospace;border:1px solid var(--line);background:none;color:var(--ink);border-radius:10px;padding:8px 14px}
 button.main{background:var(--hi);border-color:var(--hi);color:#fff}
@@ -52,11 +52,13 @@ input{font-size:14px}
 nav{grid-template-columns:repeat(4,1fr);gap:5px}
 nav button{font-size:11px;padding:8px 2px}
 .sec{font-size:14px;margin:8px 0}
-body{padding-top:6px}
+body{padding-top:14px}
 #by{margin:0 0 6px}
 #head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 #by{margin:0}
 #theme{font-size:13px;padding:2px 8px}
+.menu{display:flex;gap:8px}
+.act .more{font-size:16px;line-height:1;padding:4px 10px}
 </style>
 </head>
 <body>
@@ -175,16 +177,28 @@ function render(){
     top.append(info);card.append(top);
     if(tab!=='watched'){const t=el('div');t.dataset.at=it.at;card.append(t)}
     const act=el('div','act');
-    act.append(btn(it.watched?'Undo':'Watched',()=>{it.watched=!it.watched;save();render()}));
-    if(!it.watched)act.append(btn('Edit',()=>openForm(it)));
+    const menu=el('div','menu');menu.hidden=true;
+    menu.append(btn(it.watched?'Undo':'Watched',()=>{it.watched=!it.watched;save();render()}));
+    if(!it.watched)menu.append(btn('Edit',()=>openForm(it)));
     const del=btn('Delete',()=>{
       if(del.dataset.sure){items=items.filter(x=>x!==it);save();render()}
       else{del.dataset.sure=1;del.textContent='Confirm?'}
     });
-    act.append(del);card.append(act);list.append(card);
+    menu.append(del);
+    const more=btn('⋮',()=>{
+      menu.hidden=!menu.hidden;
+      more.setAttribute('aria-expanded',!menu.hidden);
+      if(menu.hidden){delete del.dataset.sure;del.textContent='Delete'}
+    });
+    more.className='more';more.setAttribute('aria-label','Options');more.setAttribute('aria-expanded','false');
+    act.append(menu,more);card.append(act);list.append(card);
   }
   tick();
 }
+// already in reminders (or watched)
+const saved=d=>items.some(x=>x.src && x.src.type!=='maze'
+  ?x.src.id===d.id&&x.src.type===d.type
+  :kind(x)===(d.type==='movie'?'movie':'series')&&x.name.toLowerCase()===d.name.toLowerCase());
 async function upcoming(){
   const list=$('list');
   if(!getKey()){list.append(el('p','empty','Add your TMDB API key first (Movies > Add reminder).'));return}
@@ -199,7 +213,8 @@ async function upcoming(){
   const section=(title,load)=>{
     const box=el('div'),state=el('p','empty','Loading...');
     box.append(el('h2','sec',title),state);list.append(box);
-    load().then(found=>{
+    load().then(all=>{
+      const found=all.filter(d=>!saved(d));
       state.remove();
       if(!found.length)box.append(el('p','empty','Nothing in the next 40 days.'));
       found.sort((a,b)=>a.date.localeCompare(b.date)).forEach(d=>{
