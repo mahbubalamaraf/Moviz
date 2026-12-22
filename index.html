@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moviz</title>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef0f7;--card:#fff;--ink:#191c33;--dim:#646a86;--line:#d9dcea;--hi:#5b3df5}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#12142a;--card:#1d2040;--ink:#eef0ff;--dim:#a3a8cb;--line:#33376a;--hi:#8f7aff}}
+*{box-sizing:border-box;margin:0;font-weight:600!important}
+body{background:var(--bg);color:var(--ink);font-family:'Google Sans Code',monospace;padding:calc(20px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));max-width:520px;margin:auto}
+h1{font-size:26px;margin-bottom:16px}
+.card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:14px}
+.top{display:flex;gap:12px;align-items:center}
+.top img{width:52px;height:74px;object-fit:cover;border-radius:8px}
+.info{flex:1;min-width:0;overflow-wrap:anywhere}
+.info h2{font-size:18px;line-height:1.3}
+.info p,.empty{color:var(--dim);font-size:14px}
+.time{display:grid;grid-template-columns:repeat(4,1fr);margin:12px 0;border-block:2px dashed var(--line);padding:10px 0;text-align:center}
+.time b{display:block;font-size:26px;color:var(--hi);font-variant-numeric:tabular-nums}
+.time span{font-size:12px;color:var(--dim)}
+.out{margin:12px 0;font-size:20px;font-weight:700;color:var(--hi)}
+.act{display:flex;gap:8px;justify-content:flex-end}
+button{font:600 15px 'Google Sans Code',monospace;border:1px solid var(--line);background:none;color:var(--ink);border-radius:10px;padding:8px 14px}
+button.main{background:var(--hi);border-color:var(--hi);color:#fff}
+#add{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));padding:14px 28px;border-radius:30px}
+dialog{width:min(92vw,420px);margin:auto;border:0;border-radius:18px;padding:18px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0009}
+[hidden]{display:none!important}
+label{display:block;margin-bottom:12px;font-size:14px}
+input{display:block;width:100%;margin-top:4px;padding:10px;font:16px 'Google Sans Code',monospace;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#res button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin-bottom:6px;padding:6px}
+#res img{width:40px;height:58px;object-fit:cover;border-radius:6px}
+#res{max-height:220px;overflow:auto}
+small{display:block;color:var(--dim);font-size:11px;margin:12px 0}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+nav button[aria-pressed=true]{background:var(--hi);border-color:var(--hi);color:#fff}
+button{font-size:13px}
+.info h2{font-size:15px}
+.info p,.empty{font-size:12px}
+.time b{font-size:21px}
+.time span{font-size:10px}
+.out{font-size:16px}
+label{font-size:12px}
+input{font-size:14px}
+#add{padding:9px 18px;font-size:12px}
+</style>
+</head>
+<body>
+<nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button></nav>
+<main id="list"></main>
+<button id="add" class="main">+ Add reminder</button>
+
+<dialog id="dlg">
+<form id="form">
+<label>Movie or series name<input id="name" required maxlength="80" autocomplete="off"></label>
+<div id="res"></div>
+<label>Season, episode or note (optional)<input id="note" maxlength="80"></label>
+<label>Release date and time<input id="when" type="datetime-local" required></label>
+<label>Your own poster (optional)<input id="poster" type="file" accept="image/*"></label>
+<div class="act"><button type="button" id="cancel">Cancel</button><button class="main">Save</button></div>
+<small id="msg"></small>
+<label id="keybox">TMDB API key (needed for movie search)<input id="key" autocomplete="off"></label>
+<small>This product uses the TMDB API but is not endorsed or certified by TMDB. Without a key, series search uses TVmaze.</small>
+</form>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='movieReminders';
+let items=[],editing=null,pic='',tab='movie';
+try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(items));return true}
+  catch(e){alert('Not saved. Remove some posters to free up space.');return false}
+}
+function el(tag,cls,text){
+  const e=document.createElement(tag);
+  if(cls)e.className=cls;
+  if(text!==undefined)e.textContent=text;
+  return e;
+}
+function render(){
+  const list=$('list'),now=Date.now();
+  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
+  list.textContent='';
+  const kind=x=>x.kind||(/^Season /.test(x.note)?'series':'movie');
+  if(!items.some(x=>kind(x)===tab)){list.append(el('p','empty','No reminders yet. Tap the button below to add one.'));return}
+  // upcoming first
+  items.sort((a,b)=>(a.at<=now)-(b.at<=now)||a.at-b.at);
+  for(const it of items.filter(x=>kind(x)===tab)){
+    const card=el('section','card'),top=el('div','top'),info=el('div','info');
+    if(it.pic){const i=el('img');i.src=it.pic;i.alt='';top.append(i)}
+    info.append(el('h2','',it.name));
+    if(it.note)info.append(el('p','',it.note));
+    info.append(el('p','',new Date(it.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})));
+    top.append(info);card.append(top);
+    const t=el('div');t.dataset.at=it.at;card.append(t);
+    const act=el('div','act'),ed=el('button','','Edit'),del=el('button','','Delete');
+    ed.onclick=()=>open(it);
+    del.onclick=()=>{
+      // tap twice to delete
+      if(del.dataset.sure){items=items.filter(x=>x!==it);save();render()}
+      else{del.dataset.sure=1;del.textContent='Confirm?'}
+    };
+    act.append(ed,del);card.append(act);list.append(card);
+  }
+  tick();
+}
+function tick(){
+  document.querySelectorAll('[data-at]').forEach(box=>{
+    const s=Math.ceil((box.dataset.at-Date.now())/1000);
+    if(s<=0){box.className='out';box.textContent='Released! 🎬';return}
+    const v=[Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60];
+    box.className='time';box.textContent='';
+    ['Days','Hours','Mins','Secs'].forEach((n,i)=>{
+      const d=el('div');
+      d.append(el('b','',String(v[i]).padStart(2,'0')),el('span','',n));
+      box.append(d);
+    });
+  });
+}
+function open(it){
+  clearRes();editing=it||null;
+  $('name').parentNode.firstChild.textContent=tab==='movie'?'Movie name':'Series name';
+  $('form').reset();$('key').value=getKey();showKey();
+  pic=it?it.pic:'';
+  if(it){
+    $('name').value=it.name;$('note').value=it.note;
+    const d=new Date(it.at-new Date(it.at).getTimezoneOffset()*60000);
+    $('when').value=d.toISOString().slice(0,16);
+  }
+  $('dlg').showModal();
+}
+// shrink uploads to save space
+$('poster').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const img=new Image();
+  img.onload=()=>{
+    const c=document.createElement('canvas'),w=200;
+    c.width=w;c.height=Math.round(img.height*w/img.width);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    pic=c.toDataURL('image/jpeg',.75);
+    URL.revokeObjectURL(img.src);
+  };
+  img.src=URL.createObjectURL(f);
+};
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const data={name:$('name').value.trim(),note:$('note').value.trim(),at:new Date($('when').value).getTime(),pic,kind:tab};
+  if(!data.name)return;
+  const before=items.map(x=>({...x}));
+  if(editing)Object.assign(editing,data);else items.push(data);
+  if(!save()){items=before;render();return}
+  $('dlg').close();render();
+};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+$('add').onclick=()=>open();
+$('cancel').onclick=()=>$('dlg').close();
+
+let timer,seq=0;
+const getKey=()=>{try{return localStorage.getItem('tmdbKey')||''}catch(e){return ''}};
+$('key').value=getKey();
+const showKey=()=>$('keybox').hidden=!!getKey();
+$('key').onchange=()=>{try{localStorage.setItem('tmdbKey',$('key').value.trim())}catch(e){}showKey();if($('key').value.trim())$('name').oninput()};
+async function get(u){const r=await fetch(u);if(!r.ok)throw r.status;return r.json()}
+const tmdb=(path,q='')=>get('https://api.themoviedb.org/3/'+path+'?api_key='+encodeURIComponent($('key').value.trim())+q);
+function clearRes(){clearTimeout(timer);seq++;$('res').textContent='';$('msg').textContent=''}
+$('name').oninput=()=>{
+  clearRes();
+  const q=$('name').value.trim(),my=seq;
+  if(q.length<2)return;
+  timer=setTimeout(async()=>{
+    try{
+      let found;
+      if(tab==='movie'&&!$('key').value.trim()){$('msg').textContent='Add your TMDB API key below to search movies.';return}
+      if($('key').value.trim()){
+        const d=await tmdb('search/'+(tab==='movie'?'movie':'tv'),'&query='+encodeURIComponent(q));
+        found=d.results.map(x=>({id:x.id,type:tab==='movie'?'movie':'tv',name:x.title||x.name,date:x.release_date||x.first_air_date,pic:x.poster_path?'https://image.tmdb.org/t/p/w200'+x.poster_path:''}));
+      }else{
+        const d=await get('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q));
+        found=d.map(({show:x})=>({id:x.id,type:'maze',name:x.name,date:x.premiered,pic:x.image?x.image.medium:''}));
+      }
+      if(my!==seq)return;
+      if(!found.length)$('msg').textContent='No match found. You can type the details yourself.';
+      found.slice(0,6).forEach(x=>{
+        const b=el('button');b.type='button';
+        if(x.pic){const i=el('img');i.src=x.pic;i.alt='';b.append(i)}
+        b.append(el('span','',x.name+(x.date?' ('+x.date.slice(0,4)+')':'')));
+        b.onclick=()=>pick(x);
+        $('res').append(b);
+      });
+    }catch(e){if(my===seq){if(e===401)$('keybox').hidden=false;$('msg').textContent=e===401?'Wrong API key. Paste it again below.':'Search failed. Check your internet.'}}
+  },400);
+};
+const local=ms=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16);
+async function pick(x){
+  clearRes();
+  const my=seq;
+  $('name').value=x.name;pic=x.pic;$('when').value='';$('note').value='';$('poster').value='';
+  let date=x.date,stamp='',ep=null;
+  try{
+    if(x.type==='tv'){ep=(await tmdb('tv/'+x.id)).next_episode_to_air;if(ep)date=ep.air_date}
+    if(x.type==='maze'){
+      const d=await get('https://api.tvmaze.com/shows/'+x.id+'?embed=nextepisode');
+      ep=d._embedded&&d._embedded.nextepisode;
+      if(ep){date=ep.airdate;stamp=ep.airstamp}
+    }
+  }catch(e){}
+  if(my!==seq)return;
+  if(ep)$('note').value='Season '+(ep.season_number||ep.season)+', Episode '+(ep.episode_number||ep.number);
+  const at=Date.parse(stamp||(date?date+'T00:00':''));
+  if(at>Date.now()){$('when').value=local(at);$('msg').textContent='Date filled in. Please check the time.'}
+  else $('msg').textContent='No upcoming date found. Set it yourself.';
+}
+$('dlg').addEventListener('close',clearRes);
+render();
+setInterval(tick,1000);
+</script>
+</body>
+</html>
