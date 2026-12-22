@@ -20,7 +20,7 @@ jobs:
       - name: Create Capacitor project
         run: |
           npm init -y
-          npm install @capacitor/core@7 @capacitor/android@7
+          npm install @capacitor/core@7 @capacitor/android@7 @capacitor/local-notifications@7
           npm install -D @capacitor/cli@7 @capacitor/assets@3
           mkdir -p www assets
           cp index.html www/
@@ -44,6 +44,12 @@ jobs:
               public void onWindowFocusChanged(boolean hasFocus) {
                   super.onWindowFocusChanged(hasFocus);
                   if (!hasFocus) return;
+              if (android.os.Build.VERSION.SDK_INT >= 28) {
+                  android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                  lp.layoutInDisplayCutoutMode =
+                      android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                  getWindow().setAttributes(lp);
+              }
                   WindowInsetsControllerCompat c =
                       WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
                   c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
