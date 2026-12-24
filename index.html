@@ -76,14 +76,19 @@ details p span:last-child{color:var(--dim);text-align:right}
 .bar{height:5px}
 .bar i{border-radius:6px}
 .last{color:#e5202e;font-size:11px;font-weight:700;margin-bottom:6px}
-nav{grid-template-columns:repeat(5,1fr);gap:4px}
-nav button{font-size:10px;padding:8px 0}
+nav{grid-template-columns:repeat(4,1fr);gap:5px}
+nav button{font-size:11px;padding:8px 2px}
 a{color:var(--hi);font-size:11px}
+.card.closable{padding-top:24px}
+.cross{position:absolute;top:4px;right:6px;border:0;font-size:11px;line-height:1;padding:4px 6px;color:var(--dim)}
+.find{margin-bottom:12px}
+.res button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin-top:6px;padding:6px}
+.res img{width:36px;height:52px;object-fit:cover;border-radius:6px}
 </style>
 </head>
 <body>
 <div id="head"><div id="by">Made with Robin❤️</div><button type="button" id="theme" aria-label="Change color"></button></div>
-<nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button><button type="button" data-tab="anime">Anime</button><button type="button" data-tab="upcoming">Upcoming</button><button type="button" data-tab="watched">Watched</button></nav>
+<nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button><button type="button" data-tab="anime">Anime</button><button type="button" data-tab="upcoming">Upcoming</button></nav>
 <main id="list"></main>
 <button id="add" class="main">+ Add reminder</button>
 
@@ -211,6 +216,31 @@ async function timing(id,show){
     return m?Date.parse(m.airstamp):isNetflix(show.networks||[])?netflixAt(e.air_date):day;
   };
 }
+// Simkl search and episode lists
+const simklApi=(path,q='')=>get('https://api.simkl.com/'+path+'?client_id='+encodeURIComponent(simklId())+'&app-name=moviz&app-version=1.0'+q);
+async function simklEpisodes(src){
+  const d=await simklApi((src.cat==='anime'?'anime':'tv')+'/episodes/'+src.id);
+  return d.filter(e=>e.type==='episode'&&e.date).map(e=>({at:Date.parse(e.date),note:(e.season?'Season '+e.season+', ':'')+'Episode '+e.episode}))
+    .sort((a,b)=>a.at-b.at);
+}
+// TMDB + TVmaze + Simkl together; the same show is listed once, the others kept as backups
+async function searchShows(q,kindName){
+  const e=encodeURIComponent(q),cat=kindName==='anime'?'anime':'tv';
+  const tm=async()=>getKey()?(await tmdb('search/tv','&query='+e)).results.map(x=>({id:x.id,type:'tv',name:x.name,date:x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''})):[];
+  const maze=async()=>(await get('https://api.tvmaze.com/search/shows?q='+e)).map(({show:x})=>({id:x.id,type:'maze',name:x.name,date:x.premiered,pic:x.image?x.image.medium:''}));
+  const simkl=async()=>simklId()?(await simklApi('search/'+cat,'&q='+e)).map(x=>({id:x.ids.simkl_id||x.ids.simkl,type:'simkl',cat,name:x.title_en||x.title,date:x.year?String(x.year):'',
+    pic:x.poster?'https://wsrv.nl/?url=https://simkl.in/posters/'+x.poster+'_m.webp':''})):[];
+  const res=await Promise.allSettled((cat==='anime'?[simkl,tm,maze]:[tm,maze,simkl]).map(f=>f()));
+  const lists=res.map(r=>r.status==='fulfilled'?r.value:[]),all=new Map();
+  for(let i=0;i<Math.max(...lists.map(l=>l.length));i++)for(const l of lists){
+    const x=l[i];if(!x)continue;
+    const k=x.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')+(x.date||'').slice(0,4);
+    if(all.has(k))all.get(k).alts.push(x);else all.set(k,{...x,alts:[]});
+  }
+  const bad=res.find(r=>r.status==='rejected');
+  if(!all.size&&bad)throw bad.reason;
+  return [...all.values()];
+}
 // latest release info for a title
 const HALL=[2,3],DIGITAL=[4];
 // earliest release of the given types from today up to 'days' ahead
@@ -233,6 +263,9 @@ async function lookup(x){
       const dig=await release(x.id,DIGITAL);
       if(dig){date=dig;note='Digital release'}
     }else{date=await release(x.id,HALL)||date;note='Cinema release'}
+  }else if(x.type==='simkl'){
+    const n=(await simklEpisodes(x)).find(p=>p.at>Date.now());
+    return n||{at:NaN,note:''};
   }else{
     let ep;
     if(x.type==='tv'){const d=await tmdb('tv/'+x.id);ep=d.next_episode_to_air;date=ep?ep.air_date:d.first_air_date;if(ep&&date)stamp=new Date((await timing(x.id,d))(ep)).toISOString()}
@@ -247,7 +280,8 @@ async function lookup(x){
 // all announced upcoming episodes of a series
 async function episodes(src){
   let all=[];
-  if(src.type==='tv'){
+  if(src.type==='simkl')all=await simklEpisodes(src);
+  else if(src.type==='tv'){
     const d=await tmdb('tv/'+src.id),next=d.next_episode_to_air;
     if(!next)return [];
     const at=await timing(src.id,d);
@@ -290,15 +324,45 @@ async function refresh(){
   for(const it of items.filter(x=>x.src&&!x.watched&&kind(x)==='series'))await refreshSeries(it);
 }
 
+// one search box per tab, kept so redraws do not wipe what was typed
+const finders={};
+function finder(kindName){
+  if(finders[kindName])return finders[kindName];
+  const box=el('div','find'),input=el('input'),res=el('div','res'),note=el('p','empty');
+  input.type='search';input.placeholder=kindName==='anime'?'Search any anime':'Search any series';
+  let wait,turn=0;
+  const clear=()=>{res.textContent='';note.textContent=''};
+  input.oninput=()=>{
+    clearTimeout(wait);clear();
+    const q=input.value.trim(),my=++turn;
+    if(q.length<2)return;
+    wait=setTimeout(async()=>{
+      try{
+        const found=await searchShows(q,kindName);
+        if(my!==turn)return;
+        if(!found.length)note.textContent='No match found.';
+        found.slice(0,10).forEach(x=>{
+          const b=btn('',()=>{input.value='';clear();openForm(null,kindName);pick(x)});
+          if(x.pic){const i=el('img');i.src=x.pic;i.alt='';b.append(i)}
+          b.append(el('span','',x.name+(x.date?' ('+x.date.slice(0,4)+')':'')));
+          res.append(b);
+        });
+      }catch(e){if(my===turn)note.textContent='Search failed. Check your internet or API key.'}
+    },400);
+  };
+  box.append(input,res,note);
+  return finders[kindName]=box;
+}
 function render(){
   const list=$('list'),now=Date.now();
   list.textContent='';
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
   $('add').hidden=tab!=='movie'&&tab!=='series';
   if(tab==='upcoming')return upcoming();
+  if(tab==='series'||tab==='anime')list.append(finder(tab));
   const shown=items.filter(x=>tab==='watched'?x.watched:!x.watched&&kind(x)===tab)
     .sort((a,b)=>(a.at<=now)-(b.at<=now)||a.at-b.at);
-  if(!shown.length&&tab!=='anime'){list.append(el('p','empty',tab==='watched'?'Nothing watched yet.':'No reminders yet.'));return}
+  if(!shown.length&&tab!=='anime'&&tab!=='series'){list.append(el('p','empty',tab==='watched'?'Nothing watched yet.':'No reminders yet.'));return}
   for(const it of shown){
     const card=el('section','card'),top=el('div','top'),info=el('div','info');
     if(it.pic){const i=el('img');i.src=it.pic;i.alt='';top.append(i)}
@@ -324,7 +388,6 @@ function render(){
     }
     const act=el('div','act');
     const menu=el('div','menu');menu.hidden=true;
-    menu.append(btn(it.watched?'Undo':'Watched',()=>{it.watched=!it.watched;it.seen=it.watched?Date.now():0;save();render()}));
     if(!it.watched&&kind(it)!=='anime')menu.append(btn('Edit',()=>openForm(it)));
     const del=btn('Delete',()=>{
       if(del.dataset.sure){items=items.filter(x=>x!==it);save();render()}
@@ -339,11 +402,11 @@ function render(){
     more.className='more';more.setAttribute('aria-label','Options');more.setAttribute('aria-expanded','false');
     act.append(menu,more);card.append(act);list.append(card);
   }
-  if(tab==='anime')anime();
+  if(tab==='anime'||tab==='series')suggest();
   tick();
 }
 // already in reminders (or watched)
-const saved=d=>items.some(x=>x.src && x.src.type!=='maze'
+const saved=d=>items.some(x=>x.src && (x.src.type==='tv'||x.src.type==='movie')
   ?x.src.id===d.id&&x.src.type===d.type
   :kind(x)===(d.type==='movie'?'movie':'series')&&x.name.toLowerCase()===d.name.toLowerCase());
 async function upcoming(){
@@ -382,27 +445,31 @@ async function upcoming(){
 }
 function simklLink(url){const a=el('a','','View on Simkl');a.href=url;a.target='_blank';return a}
 const simklId=()=>{try{return localStorage.getItem('simklId')||''}catch(e){return ''}};
-let animeCache=null;
+const simklCache={};
 // next episode of each show within 40 days, from Simkl's monthly calendar files
-async function animeList(){
-  if(animeCache&&Date.now()-animeCache.time<3*3600000)return animeCache.list;
+// type is 'anime' or 'tv'
+async function simklList(type){
+  const cached=simklCache[type],zone=type==='anime'?'Asia/Tokyo':'America/New_York',offset=type==='anime'?'+09:00':'-05:00';
+  if(cached&&Date.now()-cached.time<3*3600000)return cached.list;
   const now=Date.now(),end=now+40*86400000,d=new Date(now),months=[];
   for(let m=new Date(d.getFullYear(),d.getMonth(),1);m<=end;m.setMonth(m.getMonth()+1))months.push(m.getFullYear()+'/'+(m.getMonth()+1));
-  const files=await Promise.all(months.map(m=>get('https://data.simkl.in/calendar/v2/'+m+'/anime.json?client_id='+encodeURIComponent(simklId())+'&app-name=moviz&app-version=1.0')));
+  const files=await Promise.all(months.map(m=>get('https://data.simkl.in/calendar/v2/'+m+'/'+type+'.json?client_id='+encodeURIComponent(simklId())+'&app-name=moviz&app-version=1.0')));
   const next={};
   for(const f of files)for(const e of f.calendar){
     const x=f.metadata[e.simkl_id];
-    // day-only entries: use 9 PM Japan time on that day
-    const at=e.has_time===false?Date.parse(new Date(e.date).toLocaleDateString('en-CA',{timeZone:'Asia/Tokyo'})+'T21:00:00+09:00'):Date.parse(e.date);
-    if(!x||at<=now||at>end||(next[e.simkl_id]&&next[e.simkl_id].at<=at))continue;
-    next[e.simkl_id]={sid:e.simkl_id,at,name:x.title,note:e.episode?'Episode '+e.episode.episode:'Movie',
+    // day-only entries: use 9 PM in the home timezone
+    const at=e.has_time===false?Date.parse(new Date(e.date).toLocaleDateString('en-CA',{timeZone:zone})+'T21:00:00'+offset):Date.parse(e.date);
+    if(!x||(type==='anime'&&(x.total_episodes>50||(e.episode&&e.episode.episode>50)))||at<=now||at>end||(next[e.simkl_id]&&next[e.simkl_id].at<=at))continue;
+    next[e.simkl_id]={sid:e.simkl_id,at,name:x.title,note:e.episode?(type==='tv'?'Season '+e.episode.season+', ':'')+'Episode '+e.episode.episode:'Movie',
       pic:x.poster?'https://wsrv.nl/?url=https://simkl.in/posters/'+x.poster+'_m.webp':'',
       link:x.url.startsWith('http')?x.url:'https://simkl.com'+x.url,fans:(x.watching||0)+(x.plan_to_watch||0)};
   }
-  const list=Object.values(next).sort((a,b)=>b.fans-a.fans).slice(0,30).sort((a,b)=>a.at-b.at);
-  animeCache={time:now,list};return list;
+  const all=Object.values(next),list=all.slice().sort((a,b)=>b.fans-a.fans).slice(0,40);
+  list.all=all;
+  simklCache[type]={time:now,list};return list;
 }
-async function anime(){
+async function suggest(){
+  const series=tab==='series';
   const box=el('div');$('list').append(box);
   if(!simklId()){
     const label=el('label','','Simkl client_id'),input=el('input');
@@ -417,17 +484,21 @@ async function anime(){
   const state=el('p','empty','Loading...');
   box.append(el('h2','sec','Airing in the next 40 days'),state);
   try{
-    const found=await animeList();
+    const found=await simklList(series?'tv':'anime');
     if(!box.isConnected)return;
     // move saved reminders on to the new date or next episode
     let changed=false;
     for(const it of items.filter(x=>x.sid&&!x.watched)){
-      const n=found.find(x=>x.sid===it.sid);
+      const n=found.all.find(x=>x.sid===it.sid);
       if(n&&n.at!==it.at){it.at=n.at;it.note=n.note;changed=true}
     }
     if(changed){save();render();return}
     state.remove();
-    const fresh=found.filter(x=>!items.some(i=>i.sid===x.sid));
+    let hidden=[];
+    try{hidden=JSON.parse(localStorage.getItem('animeHidden'))||[]}catch(e){}
+    // hidden ones are dropped first, so the next popular shows fill the 40
+    const fresh=found.all.filter(x=>!hidden.includes(x.sid)).sort((a,b)=>b.fans-a.fans).slice(0,40)
+      .filter(x=>!items.some(i=>i.sid===x.sid||i.name.toLowerCase()===x.name.toLowerCase())).sort((a,b)=>a.at-b.at);
     if(!fresh.length)box.append(el('p','empty','Nothing new found.'));
     fresh.forEach(x=>{
       const card=el('section','card'),top=el('div','top'),info=el('div','info'),time=el('div');
@@ -435,10 +506,17 @@ async function anime(){
       info.append(el('h2','',x.name),el('p','',x.note+' · '+new Date(x.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})),simklLink(x.link));
       top.append(info,btn('Remind',()=>{
         const {fans,...data}=x;
-        items.push({...data,kind:'anime'});
+        items.push({...data,kind:series?'series':'anime'});
         if(save())render();else items.pop();
       }));
-      time.dataset.at=x.at;card.append(top,time);box.append(card);
+      time.dataset.at=x.at;
+      const cross=btn('✕',()=>{
+        hidden.push(x.sid);
+        try{localStorage.setItem('animeHidden',JSON.stringify(hidden))}catch(e){}
+        card.remove();
+      });
+      cross.className='cross';cross.setAttribute('aria-label','Hide this title');
+      card.classList.add('closable');card.append(cross,top,time);box.append(card);
     });
     tick();
   }catch(e){
@@ -476,11 +554,19 @@ function openForm(it,k){
 }
 async function pick(x){
   clearRes();const my=seq;
-  $('name').value=x.name;pic=x.pic;src={id:x.id,type:x.type,date:x.date,rel:x.rel};autoAt='';
+  $('name').value=x.name;pic=x.pic;src=null;autoAt='';
   $('when').value='';$('note').value='';$('poster').value='';
-  let n;
-  try{n=await lookup(x)}catch(e){n={at:Date.parse(x.date+'T00:00'),note:''}}
+  let n,used=x;
+  for(const c of [x,...(x.alts||[])]){
+    let r;
+    try{r=await lookup(c)}catch(e){continue}
+    if(my!==seq)return;
+    if(!n||r.at>Date.now()){n=r;used=c}
+    if(r.at>Date.now())break;
+  }
   if(my!==seq)return;
+  if(!n)n={at:Date.parse(x.date+'T00:00'),note:''};
+  src={id:used.id,type:used.type,cat:used.cat,date:used.date,rel:used.rel};
   $('note').value=n.note;
   if(n.at>Date.now()){autoAt=$('when').value=local(n.at);$('msg').textContent='Date filled in. Please check it.'}
   else $('msg').textContent='No upcoming date found. Set it yourself.';
@@ -493,16 +579,13 @@ function search(){
     try{
       if(movie&&!getKey()){$('msg').textContent='Add your TMDB API key below to search movies.';return}
       let found;
-      if(getKey()){
-        const d=await tmdb('search/'+(movie?'movie':'tv'),'&query='+encodeURIComponent(q));
-        found=d.results.map(x=>({id:x.id,type:movie?'movie':'tv',name:x.title||x.name,date:x.release_date||x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''}));
-      }else{
-        const d=await get('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q));
-        found=d.map(({show:x})=>({id:x.id,type:'maze',name:x.name,date:x.premiered,pic:x.image?x.image.medium:''}));
-      }
+      if(movie){
+        const d=await tmdb('search/movie','&query='+encodeURIComponent(q));
+        found=d.results.map(x=>({id:x.id,type:'movie',name:x.title,date:x.release_date,pic:x.poster_path?IMG+x.poster_path:''}));
+      }else found=await searchShows(q,formKind);
       if(my!==seq)return;
       if(!found.length)$('msg').textContent='No match found. You can type the details yourself.';
-      found.slice(0,6).forEach(x=>{
+      found.slice(0,movie?6:10).forEach(x=>{
         const b=btn('',()=>pick(x));
         if(x.pic){const i=el('img');i.src=x.pic;i.alt='';b.append(i)}
         b.append(el('span','',x.name+(x.date?' ('+x.date.slice(0,4)+')':'')));
@@ -532,9 +615,10 @@ $('form').onsubmit=e=>{
   const before=items.map(x=>({...x}));
   // adding a series that is already saved updates its card instead of making a second one
   const same=x=>x.src&&src&&x.src.id===src.id&&x.src.type===src.type;
-  const target=editing||(formKind==='series'&&items.find(x=>!x.watched&&kind(x)==='series'&&same(x)));
+  const target=editing||(formKind!=='movie'&&items.find(x=>!x.watched&&kind(x)===formKind&&same(x)));
   data.added=target&&target.at===data.at?target.added:Date.now();
   data.eps=target&&same(target)?target.eps:[];
+  if(target&&target.sid&&when!==local(target.at))delete target.sid;
   if(target)Object.assign(target,data);else items.push(data);
   if(!save()){items=before;render();return}
   tab=formKind;$('dlg').close();render();refresh();
