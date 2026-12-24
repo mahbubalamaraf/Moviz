@@ -76,11 +76,14 @@ details p span:last-child{color:var(--dim);text-align:right}
 .bar{height:5px}
 .bar i{border-radius:6px}
 .last{color:#e5202e;font-size:11px;font-weight:700;margin-bottom:6px}
+nav{grid-template-columns:repeat(5,1fr);gap:4px}
+nav button{font-size:10px;padding:8px 0}
+a{color:var(--hi);font-size:11px}
 </style>
 </head>
 <body>
 <div id="head"><div id="by">Made with Robin❤️</div><button type="button" id="theme" aria-label="Change color"></button></div>
-<nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button><button type="button" data-tab="upcoming">Upcoming</button><button type="button" data-tab="watched">Watched</button></nav>
+<nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button><button type="button" data-tab="anime">Anime</button><button type="button" data-tab="upcoming">Upcoming</button><button type="button" data-tab="watched">Watched</button></nav>
 <main id="list"></main>
 <button id="add" class="main">+ Add reminder</button>
 
@@ -295,13 +298,14 @@ function render(){
   if(tab==='upcoming')return upcoming();
   const shown=items.filter(x=>tab==='watched'?x.watched:!x.watched&&kind(x)===tab)
     .sort((a,b)=>(a.at<=now)-(b.at<=now)||a.at-b.at);
-  if(!shown.length){list.append(el('p','empty',tab==='watched'?'Nothing watched yet.':'No reminders yet.'));return}
+  if(!shown.length&&tab!=='anime'){list.append(el('p','empty',tab==='watched'?'Nothing watched yet.':'No reminders yet.'));return}
   for(const it of shown){
     const card=el('section','card'),top=el('div','top'),info=el('div','info');
     if(it.pic){const i=el('img');i.src=it.pic;i.alt='';top.append(i)}
     info.append(el('h2','',it.name));
     if(it.note)info.append(el('p','',it.note));
     info.append(el('p','',new Date(it.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})));
+    if(it.link)info.append(simklLink(it.link));
     top.append(info);card.append(top);
     if(it.pic)tint(card,it.pic);
     if(tab!=='watched'){
@@ -321,7 +325,7 @@ function render(){
     const act=el('div','act');
     const menu=el('div','menu');menu.hidden=true;
     menu.append(btn(it.watched?'Undo':'Watched',()=>{it.watched=!it.watched;it.seen=it.watched?Date.now():0;save();render()}));
-    if(!it.watched)menu.append(btn('Edit',()=>openForm(it)));
+    if(!it.watched&&kind(it)!=='anime')menu.append(btn('Edit',()=>openForm(it)));
     const del=btn('Delete',()=>{
       if(del.dataset.sure){items=items.filter(x=>x!==it);save();render()}
       else{del.dataset.sure=1;del.textContent='Confirm?'}
@@ -335,6 +339,7 @@ function render(){
     more.className='more';more.setAttribute('aria-label','Options');more.setAttribute('aria-expanded','false');
     act.append(menu,more);card.append(act);list.append(card);
   }
+  if(tab==='anime')anime();
   tick();
 }
 // already in reminders (or watched)
@@ -374,6 +379,72 @@ async function upcoming(){
   section('Digital releases',()=>movies(DIGITAL,'digital'));
   section('New series',()=>tmdb('discover/tv','&sort_by=popularity.desc&first_air_date.gte='+from+'&first_air_date.lte='+to)
     .then(t=>t.results.slice(0,10).map(x=>({id:x.id,type:'tv',name:x.name,date:x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''}))));
+}
+function simklLink(url){const a=el('a','','View on Simkl');a.href=url;a.target='_blank';return a}
+const simklId=()=>{try{return localStorage.getItem('simklId')||''}catch(e){return ''}};
+let animeCache=null;
+// next episode of each show within 40 days, from Simkl's monthly calendar files
+async function animeList(){
+  if(animeCache&&Date.now()-animeCache.time<3*3600000)return animeCache.list;
+  const now=Date.now(),end=now+40*86400000,d=new Date(now),months=[];
+  for(let m=new Date(d.getFullYear(),d.getMonth(),1);m<=end;m.setMonth(m.getMonth()+1))months.push(m.getFullYear()+'/'+(m.getMonth()+1));
+  const files=await Promise.all(months.map(m=>get('https://data.simkl.in/calendar/v2/'+m+'/anime.json?client_id='+encodeURIComponent(simklId())+'&app-name=moviz&app-version=1.0')));
+  const next={};
+  for(const f of files)for(const e of f.calendar){
+    const x=f.metadata[e.simkl_id];
+    // day-only entries: use 9 PM Japan time on that day
+    const at=e.has_time===false?Date.parse(new Date(e.date).toLocaleDateString('en-CA',{timeZone:'Asia/Tokyo'})+'T21:00:00+09:00'):Date.parse(e.date);
+    if(!x||at<=now||at>end||(next[e.simkl_id]&&next[e.simkl_id].at<=at))continue;
+    next[e.simkl_id]={sid:e.simkl_id,at,name:x.title,note:e.episode?'Episode '+e.episode.episode:'Movie',
+      pic:x.poster?'https://wsrv.nl/?url=https://simkl.in/posters/'+x.poster+'_m.webp':'',
+      link:x.url.startsWith('http')?x.url:'https://simkl.com'+x.url,fans:(x.watching||0)+(x.plan_to_watch||0)};
+  }
+  const list=Object.values(next).sort((a,b)=>b.fans-a.fans).slice(0,30).sort((a,b)=>a.at-b.at);
+  animeCache={time:now,list};return list;
+}
+async function anime(){
+  const box=el('div');$('list').append(box);
+  if(!simklId()){
+    const label=el('label','','Simkl client_id'),input=el('input');
+    input.autocomplete='off';label.append(input);
+    box.append(label,btn('Save',()=>{
+      if(!input.value.trim())return;
+      try{localStorage.setItem('simklId',input.value.trim())}catch(e){}
+      render();
+    }));
+    return;
+  }
+  const state=el('p','empty','Loading...');
+  box.append(el('h2','sec','Airing in the next 40 days'),state);
+  try{
+    const found=await animeList();
+    if(!box.isConnected)return;
+    // move saved reminders on to the new date or next episode
+    let changed=false;
+    for(const it of items.filter(x=>x.sid&&!x.watched)){
+      const n=found.find(x=>x.sid===it.sid);
+      if(n&&n.at!==it.at){it.at=n.at;it.note=n.note;changed=true}
+    }
+    if(changed){save();render();return}
+    state.remove();
+    const fresh=found.filter(x=>!items.some(i=>i.sid===x.sid));
+    if(!fresh.length)box.append(el('p','empty','Nothing new found.'));
+    fresh.forEach(x=>{
+      const card=el('section','card'),top=el('div','top'),info=el('div','info'),time=el('div');
+      if(x.pic){const i=el('img');i.src=x.pic;i.alt='';top.append(i)}
+      info.append(el('h2','',x.name),el('p','',x.note+' · '+new Date(x.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})),simklLink(x.link));
+      top.append(info,btn('Remind',()=>{
+        const {fans,...data}=x;
+        items.push({...data,kind:'anime'});
+        if(save())render();else items.pop();
+      }));
+      time.dataset.at=x.at;card.append(top,time);box.append(card);
+    });
+    tick();
+  }catch(e){
+    state.textContent='Could not load. Check your internet or client_id.';
+    box.append(btn('Change client_id',()=>{try{localStorage.removeItem('simklId')}catch(e){}render()}));
+  }
 }
 function tick(){
   document.querySelectorAll('[data-at]').forEach(box=>{
