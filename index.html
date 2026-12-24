@@ -59,6 +59,22 @@ body{padding-top:14px}
 #theme{font-size:13px;padding:2px 8px}
 .menu{display:flex;gap:8px}
 .act .more{font-size:16px;line-height:1;padding:4px 10px}
+details{font-size:12px;margin-bottom:10px}
+summary{cursor:pointer;color:var(--hi)}
+details p{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11px}
+details p span:last-child{color:var(--dim);text-align:right}
+.card{position:relative;overflow:hidden}
+.bar{height:6px;background:var(--line);border-radius:6px;margin-bottom:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--hi);transition:width 1s linear}
+.bit{position:absolute;width:7px;height:11px;pointer-events:none}
+.ticket{border:2px dashed var(--line)}
+.stub{display:flex;justify-content:space-between;border-top:2px dashed var(--line);margin:12px 0 8px;padding-top:10px;font-size:10px;color:var(--dim);position:relative}
+.stub::before,.stub::after{content:'';position:absolute;top:-11px;width:20px;height:20px;border-radius:50%;background:var(--bg)}
+.stub::before{left:-26px}.stub::after{right:-26px}
+.tinted{--hi:hsl(var(--h),65%,40%);background:linear-gradient(160deg,hsla(var(--h),80%,55%,.14),hsla(var(--h),80%,55%,.03)),var(--card)}
+:root[data-theme=dark] .tinted{--hi:hsl(var(--h),80%,72%)}
+.bar{height:5px}
+.bar i{border-radius:6px}
 </style>
 </head>
 <body>
@@ -108,12 +124,66 @@ function notify(){
     if(p.display!=='granted')return;
     const old=await N.getPending();
     if(old.notifications.length)await N.cancel({notifications:old.notifications.map(n=>({id:n.id}))});
-    const list=items.filter(x=>!x.watched&&x.at>Date.now()).sort((a,b)=>a.at-b.at).slice(0,100)
+    const list=items.filter(x=>!x.watched)
+      .flatMap(x=>[x,...(x.eps||[]).filter(p=>p.note!==x.note)].map(p=>({name:x.name,note:p.note,at:p.at})))
+      .filter(x=>x.at>Date.now()).sort((a,b)=>a.at-b.at).slice(0,100)
       .map((x,i)=>({id:i+1,title:x.name,body:(x.note?x.note+' · ':'')+'Released now!',schedule:{at:new Date(x.at),allowWhileIdle:true}}));
     if(list.length)await N.schedule({notifications:list});
   }).catch(()=>{});
 }
 
+// remote images need CORS so their pixels can be read
+function loadImg(url){return new Promise((ok,no)=>{const i=new Image();if(!url.startsWith('data:')){i.crossOrigin='anonymous';url+=(url.includes('?')?'&':'?')+'c=1'}i.onload=()=>ok(i);i.onerror=no;i.src=url})}
+const tints={};
+async function tint(card,url){
+  try{
+    if(tints[url]===undefined){
+      const c=document.createElement('canvas');c.width=c.height=24;const g=c.getContext('2d');
+      g.drawImage(await loadImg(url),0,0,24,24);
+      const d=g.getImageData(0,0,24,24).data,sum=Array(12).fill(0),hues=Array(12).fill(0);
+      // most common vivid colour, not the muddy average
+      for(let i=0;i<d.length;i+=4){
+        const r=d[i],gr=d[i+1],b=d[i+2],max=Math.max(r,gr,b),c2=max-Math.min(r,gr,b);
+        if(c2<40)continue;
+        const h=((max===r?(gr-b)/c2:max===gr?(b-r)/c2+2:(r-gr)/c2+4)*60+360)%360,k=Math.floor(h/30);
+        sum[k]+=c2;hues[k]+=h*c2;
+      }
+      const k=sum.indexOf(Math.max(...sum));
+      tints[url]=sum[k]?Math.round(hues[k]/sum[k]):null;
+    }
+    if(tints[url]!==null){card.style.setProperty('--h',tints[url]);card.classList.add('tinted')}
+  }catch(e){}
+}
+function confetti(card){
+  for(let n=0;n<45;n++){
+    const b=el('i','bit');b.style.left=Math.random()*100+'%';b.style.top='-12px';b.style.background='hsl('+Math.random()*360+',85%,58%)';card.append(b);
+    if(!b.animate){b.remove();return}
+    b.animate([{transform:'none'},{transform:'translate('+(Math.random()*80-40)+'px,'+(card.offsetHeight+30)+'px) rotate('+Math.random()*720+'deg)'}],{duration:1500+Math.random()*1500,delay:Math.random()*600,fill:'both'}).onfinish=()=>b.remove();
+  }
+}
+async function share(it){
+  const c=document.createElement('canvas');c.width=1080;c.height=1350;
+  const g=c.getContext('2d'),days=Math.ceil((it.at-Date.now())/86400000);
+  g.fillStyle='#12142a';g.fillRect(0,0,1080,1350);
+  if(it.pic)try{g.drawImage(await loadImg(it.pic),270,80,540,800)}catch(e){}
+  g.textAlign='center';
+  const line=(text,y,size,color)=>{g.fillStyle=color;g.font='600 '+size+'px monospace';g.fillText(text,540,y,1000)};
+  line(it.name,980,64,'#fff');
+  line(it.note,1050,38,'#a3a8cb');
+  line(it.at<=Date.now()?'Released!':days+(days===1?' day':' days')+' to go',1170,90,'#8f7aff');
+  line(new Date(it.at).toLocaleDateString('en-GB',{dateStyle:'medium'}),1250,38,'#a3a8cb');
+  try{
+    const url=c.toDataURL('image/png'),P=window.Capacitor&&Capacitor.Plugins;
+    if(P&&P.Share&&P.Filesystem){
+      const f=await P.Filesystem.writeFile({path:'moviz.png',data:url.split(',')[1],directory:'CACHE'});
+      await P.Share.share({files:[f.uri]});return;
+    }
+    const file=new File([await (await fetch(url)).blob()],'moviz.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
+    if(P){alert('Sharing needs the Share and Filesystem plugins in the app.');return}
+    const a=el('a');a.href=url;a.download='moviz.png';a.click();
+  }catch(e){if(e.name!=='AbortError'&&!/cancel/i.test(e.message))alert('Could not share.')}
+}
 async function get(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
   const r=await fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t));if(!r.ok)throw r.status;return r.json()}
 const tmdb=(path,q='')=>get('https://api.themoviedb.org/3/'+path+'?api_key='+encodeURIComponent(getKey())+q);
@@ -150,13 +220,40 @@ async function lookup(x){
   }
   return {at:Date.parse(stamp||(date?date+'T00:00':'')),note};
 }
+// all announced upcoming episodes of a series
+async function episodes(src){
+  let all=[];
+  if(src.type==='tv'){
+    const d=await tmdb('tv/'+src.id),next=d.next_episode_to_air;
+    if(!next)return [];
+    for(const n of d.seasons.map(x=>x.season_number).filter(n=>n>=next.season_number)){
+      const season=await tmdb('tv/'+src.id+'/season/'+n);
+      all.push(...season.episodes.filter(e=>e.air_date).map(e=>({at:Date.parse(e.air_date+'T00:00'),note:'Season '+n+', Episode '+e.episode_number})));
+    }
+  }else{
+    const d=await get('https://api.tvmaze.com/shows/'+src.id+'/episodes');
+    all=d.map(e=>({at:Date.parse(e.airstamp||e.airdate+'T00:00'),note:'Season '+e.season+', Episode '+e.number}));
+  }
+  return all.filter(e=>e.at>Date.now()).sort((a,b)=>a.at-b.at);
+}
+async function refreshSeries(it){
+  let eps;
+  try{eps=await episodes(it.src)}catch(e){eps=(it.eps||[]).filter(p=>p.at>Date.now())}
+  const old=JSON.stringify([it.at,it.note,it.eps]);
+  it.eps=eps;
+  // move the card on to the next episode
+  if(it.auto&&eps.length){if(it.at!==eps[0].at)it.added=Date.now();it.at=eps[0].at;it.note=eps[0].note}
+  if(old!==JSON.stringify([it.at,it.note,it.eps])){save();render()}
+}
 async function refresh(){
   for(const it of items.filter(x=>x.src&&x.auto&&!x.watched)){
+    if(kind(it)==='series')continue;
     try{
       const n=await lookup(it.src);
-      if(n.at>Date.now()&&n.at!==it.at){it.at=n.at;it.note=n.note;save();render()}
+      if(n.at>Date.now()&&n.at!==it.at){it.at=n.at;it.added=Date.now();it.note=n.note;save();render()}
     }catch(e){}
   }
+  for(const it of items.filter(x=>x.src&&!x.watched&&kind(x)==='series'))await refreshSeries(it);
 }
 
 function render(){
@@ -175,16 +272,29 @@ function render(){
     if(it.note)info.append(el('p','',it.note));
     info.append(el('p','',new Date(it.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})));
     top.append(info);card.append(top);
-    if(tab!=='watched'){const t=el('div');t.dataset.at=it.at;card.append(t)}
+    if(it.pic)tint(card,it.pic);
+    if(tab!=='watched'){
+      const t=el('div');t.dataset.at=it.at;t.item=it;
+      const bar=el('div','bar');t.fill=el('i');bar.append(t.fill);card.append(t,bar);
+    }else{
+      card.classList.add('ticket');
+      const stub=el('div','stub');stub.append(el('span','','🎟️ ADMIT ONE'),el('span','',it.seen?'Watched '+new Date(it.seen).toLocaleDateString('en-GB',{dateStyle:'medium'}):'Watched'));card.append(stub);
+    }
+    const later=it.watched?[]:(it.eps||[]).filter(p=>p.at>now&&p.note!==it.note);
+    if(later.length){
+      const more=el('details');more.append(el('summary','','Upcoming episodes ('+later.length+')'));
+      later.forEach(p=>{const row=el('p');row.append(el('span','',p.note),el('span','',new Date(p.at).toLocaleDateString('en-GB',{dateStyle:'medium'})));more.append(row)});
+      card.append(more);
+    }
     const act=el('div','act');
     const menu=el('div','menu');menu.hidden=true;
-    menu.append(btn(it.watched?'Undo':'Watched',()=>{it.watched=!it.watched;save();render()}));
+    menu.append(btn(it.watched?'Undo':'Watched',()=>{it.watched=!it.watched;it.seen=it.watched?Date.now():0;save();render()}));
     if(!it.watched)menu.append(btn('Edit',()=>openForm(it)));
     const del=btn('Delete',()=>{
       if(del.dataset.sure){items=items.filter(x=>x!==it);save();render()}
       else{del.dataset.sure=1;del.textContent='Confirm?'}
     });
-    menu.append(del);
+    menu.append(btn('Share',()=>share(it)),del);
     const more=btn('⋮',()=>{
       menu.hidden=!menu.hidden;
       more.setAttribute('aria-expanded',!menu.hidden);
@@ -235,8 +345,14 @@ async function upcoming(){
 }
 function tick(){
   document.querySelectorAll('[data-at]').forEach(box=>{
-    const s=Math.ceil((box.dataset.at-Date.now())/1000);
-    if(s<=0){box.className='out';box.textContent='Released! 🎬';return}
+    const s=Math.ceil((box.dataset.at-Date.now())/1000),it=box.item,from=it.added||Date.now();
+    box.fill.style.width=(s<=0?100:Math.max(0,Math.min(100,(Date.now()-from)/(it.at-from)*100)))+'%';
+    if(s<=0){
+      box.className='out';box.textContent='Released! 🎬';
+      // celebrate once, within a day of release
+      if(it.party!==it.at&&Date.now()-it.at<86400000){it.party=it.at;confetti(box.parentNode);save()}
+      return;
+    }
     const v=[Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60];
     box.className='time';box.textContent='';
     ['Days','Hours','Mins','Secs'].forEach((n,i)=>{const d=el('div');d.append(el('b','',String(v[i]).padStart(2,'0')),el('span','',n));box.append(d)});
@@ -310,9 +426,14 @@ $('form').onsubmit=e=>{
   const data={name:$('name').value.trim(),note:$('note').value.trim(),at:new Date(when).getTime(),pic,kind:formKind,src,auto:!!src&&when===autoAt};
   if(!data.name)return;
   const before=items.map(x=>({...x}));
-  if(editing)Object.assign(editing,data);else items.push(data);
+  // adding a series that is already saved updates its card instead of making a second one
+  const same=x=>x.src&&src&&x.src.id===src.id&&x.src.type===src.type;
+  const target=editing||(formKind==='series'&&items.find(x=>!x.watched&&kind(x)==='series'&&same(x)));
+  data.added=target&&target.at===data.at?target.added:Date.now();
+  data.eps=target&&same(target)?target.eps:[];
+  if(target)Object.assign(target,data);else items.push(data);
   if(!save()){items=before;render();return}
-  tab=formKind;$('dlg').close();render();
+  tab=formKind;$('dlg').close();render();refresh();
 };
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
 $('add').onclick=()=>openForm();
@@ -327,6 +448,8 @@ let theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
 try{theme=localStorage.getItem('theme')||theme}catch(e){}
 setTheme(theme);
 $('theme').onclick=()=>{theme=theme==='dark'?'light':'dark';setTheme(theme);try{localStorage.setItem('theme',theme)}catch(e){}};
+items.forEach(x=>x.added=x.added||Date.now());
+try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}
 render();notify();refresh();
 setInterval(tick,1000);
 </script>
