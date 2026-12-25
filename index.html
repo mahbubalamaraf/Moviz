@@ -35,7 +35,7 @@ input{display:block;width:100%;margin-top:4px;padding:10px;font:16px 'Google San
 #res{max-height:220px;overflow:auto}
 small{display:block;color:var(--dim);font-size:11px;margin:12px 0}
 nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
-nav button[aria-pressed=true]{background:var(--hi);border-color:var(--hi);color:#fff}
+nav button[aria-pressed=true]{background:#d32f2f;border-color:#d32f2f;color:#fff}
 button{font-size:13px}
 .info h2{font-size:15px}
 .info p,.empty{font-size:12px}
@@ -84,13 +84,28 @@ a{color:var(--hi);font-size:11px}
 .find{margin-bottom:12px}
 .res button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin-top:6px;padding:6px}
 .res img{width:36px;height:52px;object-fit:cover;border-radius:6px}
+/* floating + button */
+button#add{width:48px;height:48px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#ff512f,#dd2476);box-shadow:0 8px 22px rgba(221,36,118,.45);transition:opacity .2s}
+button#add[hidden]{display:none}
+#add svg{width:22px;height:22px;transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+#add.open svg{transform:rotate(135deg)}
+#fabmenu{position:fixed;z-index:5;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;transform:translate(-50%,16px) scale(.8);opacity:0;visibility:hidden;transition:.25s}
+#fabmenu.open{transform:translate(-50%,0) scale(1);opacity:1;visibility:visible}
+#fabmenu button{white-space:nowrap;padding:8px 16px;font-size:12px;border:0;border-radius:30px;color:#fff;background:linear-gradient(135deg,#ff512f,#dd2476);box-shadow:0 6px 16px rgba(0,0,0,.3)}
+/* plain red plus */
+button#add{width:40px;height:40px;background:none;box-shadow:none;color:#d32f2f}
+/* cyclist on the countdown bar */
+.bar{overflow:visible;margin-top:26px}
+.bar i{position:relative}
+.bar i::after{content:'';position:absolute;right:-14px;bottom:0;width:30px;height:25px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2036%2030%22%20fill%3D%22none%22%20stroke%3D%22%23d32f2f%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2223%22%20r%3D%226%22/%3E%3Cpath%20stroke-width%3D%221%22%20d%3D%22M8%2017v12M2%2023h12%22/%3E%3CanimateTransform%20attributeName%3D%22transform%22%20type%3D%22rotate%22%20from%3D%220%208%2023%22%20to%3D%22360%208%2023%22%20dur%3D%220.8s%22%20repeatCount%3D%22indefinite%22/%3E%3C/g%3E%3Cg%3E%3Ccircle%20cx%3D%2228%22%20cy%3D%2223%22%20r%3D%226%22/%3E%3Cpath%20stroke-width%3D%221%22%20d%3D%22M28%2017v12M22%2023h12%22/%3E%3CanimateTransform%20attributeName%3D%22transform%22%20type%3D%22rotate%22%20from%3D%220%2028%2023%22%20to%3D%22360%2028%2023%22%20dur%3D%220.8s%22%20repeatCount%3D%22indefinite%22/%3E%3C/g%3E%3Cpath%20d%3D%22M8%2023L14%2016H24L18%2023H8M14%2016L18%2023M24%2016L28%2023M24%2016L23%2013H26%22/%3E%3Cpath%20d%3D%22M14%2014L21%2018L18%2025%22%3E%3Canimate%20attributeName%3D%22d%22%20values%3D%22M14%2014L21%2018L18%2025%3BM14%2014L20%2016L18%2021%3BM14%2014L21%2018L18%2025%22%20dur%3D%220.8s%22%20repeatCount%3D%22indefinite%22/%3E%3C/path%3E%3Cpath%20d%3D%22M14%2014L20%207L25%2013%22/%3E%3Ccircle%20cx%3D%2223%22%20cy%3D%224%22%20r%3D%223%22%20fill%3D%22%23d32f2f%22/%3E%3C/svg%3E") center/contain no-repeat}
 </style>
 </head>
 <body>
 <div id="head"><div id="by">Made with Robin❤️</div><button type="button" id="theme" aria-label="Change color"></button></div>
 <nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button><button type="button" data-tab="anime">Anime</button><button type="button" data-tab="upcoming">Upcoming</button></nav>
 <main id="list"></main>
-<button id="add" class="main">+ Add reminder</button>
+<div id="fabmenu"><button type="button" data-new="movie">New movie</button><button type="button" data-new="series">New series</button></div>
+<button type="button" id="add" class="main" aria-label="Add reminder" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
 
 <dialog id="dlg">
 <form id="form">
@@ -369,7 +384,7 @@ function render(){
     info.append(el('h2','',it.name));
     if(it.note)info.append(el('p','',it.note));
     info.append(el('p','',new Date(it.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})));
-    if(it.link)info.append(simklLink(it.link));
+    
     top.append(info);card.append(top);
     if(it.pic)tint(card,it.pic);
     if(tab!=='watched'){
@@ -443,7 +458,6 @@ async function upcoming(){
   section('New series',()=>tmdb('discover/tv','&sort_by=popularity.desc&first_air_date.gte='+from+'&first_air_date.lte='+to)
     .then(t=>t.results.slice(0,10).map(x=>({id:x.id,type:'tv',name:x.name,date:x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''}))));
 }
-function simklLink(url){const a=el('a','','View on Simkl');a.href=url;a.target='_blank';return a}
 const simklId=()=>{try{return localStorage.getItem('simklId')||''}catch(e){return ''}};
 const simklCache={};
 // next episode of each show within 40 days, from Simkl's monthly calendar files
@@ -503,7 +517,7 @@ async function suggest(){
     fresh.forEach(x=>{
       const card=el('section','card'),top=el('div','top'),info=el('div','info'),time=el('div');
       if(x.pic){const i=el('img');i.src=x.pic;i.alt='';top.append(i)}
-      info.append(el('h2','',x.name),el('p','',x.note+' · '+new Date(x.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})),simklLink(x.link));
+      info.append(el('h2','',x.name),el('p','',x.note+' · '+new Date(x.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})));
       top.append(info,btn('Remind',()=>{
         const {fans,...data}=x;
         items.push({...data,kind:series?'series':'anime'});
@@ -624,10 +638,13 @@ $('form').onsubmit=e=>{
   tab=formKind;$('dlg').close();render();refresh();
 };
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
-$('add').onclick=()=>openForm();
+const fab=open=>{$('add').classList.toggle('open',open);$('fabmenu').classList.toggle('open',open);$('add').setAttribute('aria-expanded',open)};
+$('add').onclick=()=>fab(!$('add').classList.contains('open'));
+document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>{fab(false);openForm(null,b.dataset.new)});
+addEventListener('click',e=>{if(!e.target.closest('#add,#fabmenu'))fab(false)});
 $('cancel').onclick=()=>$('dlg').close();
 $('dlg').addEventListener('close',clearRes);
-addEventListener('scroll',()=>{$('add').classList.toggle('hide',scrollY>lastY&&scrollY>10);lastY=scrollY},{passive:true});
+addEventListener('scroll',()=>{$('add').classList.toggle('hide',scrollY>lastY&&scrollY>10);fab(false);lastY=scrollY},{passive:true});
 function setTheme(t){
   document.documentElement.dataset.theme=t;
   $('theme').textContent=t==='dark'?'☀️':'🌙';
