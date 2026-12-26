@@ -100,6 +100,12 @@ button#add{width:40px;height:40px;background:none;box-shadow:none;color:#d32f2f}
 #find{border:1px solid var(--line);font-size:12px;padding:3px 8px;line-height:1.4}
 #q{margin:0 0 12px;padding:7px 12px;font-size:12px;border-radius:30px}
 .dl{display:inline-block;margin-bottom:8px;text-decoration:none}
+#info{margin:auto auto 0;width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:18px 18px calc(20px + env(safe-area-inset-bottom))}
+#info[open]{animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(100%)}}
+#info .top{margin-bottom:12px}
+.rate{display:inline-block;background:#f5c518;color:#111;border-radius:8px;padding:5px 10px;font-size:14px;margin-bottom:10px}
+.idrow{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:12px}
 </style>
 </head>
 <body>
@@ -131,6 +137,8 @@ button#add{width:40px;height:40px;background:none;box-shadow:none;color:#d32f2f}
 <small>Leave empty and save to remove the link.</small>
 </form>
 </dialog>
+
+<dialog id="info"></dialog>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -398,6 +406,7 @@ function render(){
     info.append(el('p','',new Date(it.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})));
     
     top.append(info);card.append(top);
+    top.style.cursor='pointer';top.onclick=()=>openInfo(it);
     if(it.pic)tint(card,it.pic);
     if(tab!=='watched'){
       if(it.last)card.append(el('p','last',it.last+' · Released!'));
@@ -648,6 +657,7 @@ $('form').onsubmit=e=>{
   data.added=target&&target.at===data.at?target.added:Date.now();
   data.eps=target&&same(target)?target.eps:[];
   if(target&&target.sid&&when!==local(target.at))delete target.sid;
+  if(target&&(!same(target)||target.name!==data.name)){delete target.imdb;delete target.ratedAt;delete target.rating;delete target.guess}
   if(target)Object.assign(target,data);else items.push(data);
   if(!save()){items=before;render();return}
   tab=formKind;$('dlg').close();render();refresh();
@@ -673,6 +683,65 @@ try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}
 render();notify();refresh();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setInterval(tick,1000);
+// IMDb panel: asked only when opened, then kept for a day to save the OMDb limit
+const omdbKey=()=>{try{return localStorage.getItem('omdbKey')||''}catch(e){return ''}};
+async function findImdb(it){
+  const x=it.src;
+  try{
+    if(x&&(x.type==='movie'||x.type==='tv'))return (await tmdb(x.type+'/'+x.id+'/external_ids')).imdb_id||'';
+    if(x&&x.type==='maze')return (await get('https://api.tvmaze.com/shows/'+x.id)).externals.imdb||'';
+    const id=x&&x.type==='simkl'?x.id:it.sid;
+    if(id)return (await simklApi((kind(it)==='anime'?'anime':'tv')+'/'+id,'&extended=full')).ids.imdb||'';
+  }catch(e){}
+  return '';
+}
+async function copyText(text,button){
+  try{await navigator.clipboard.writeText(text)}
+  catch(e){const t=el('textarea');t.value=text;$('info').append(t);t.select();document.execCommand('copy');t.remove()}
+  button.textContent='✓ Copied';
+}
+let infoTurn=0;
+async function openInfo(it){
+  const box=$('info'),turn=++infoTurn,top=el('div','top'),head=el('div','info'),body=el('div');
+  box.textContent='';
+  if(it.pic){const i=el('img');i.src=it.pic;i.alt='';top.append(i)}
+  head.append(el('h2','',it.name));top.append(head);
+  box.append(top,body,btn('Close',()=>box.close()));
+  if(!box.open)box.showModal();
+  if(!omdbKey()){
+    const label=el('label','','OMDb API key'),input=el('input');
+    input.autocomplete='off';label.append(input);
+    body.append(label,btn('Save key',()=>{
+      try{localStorage.setItem('omdbKey',input.value.trim())}catch(e){}
+      if(omdbKey())openInfo(it);
+    }));
+    return;
+  }
+  let problem='';
+  if(!it.imdb||!it.ratedAt||Date.now()-it.ratedAt>86400000){
+    body.append(el('p','empty','Loading...'));
+    const id=it.imdb||await findImdb(it);
+    try{
+      const d=await get('https://www.omdbapi.com/?apikey='+encodeURIComponent(omdbKey())+(id?'&i='+id:'&t='+encodeURIComponent(it.name)));
+      if(d.Response==='True'){it.imdb=d.imdbID;it.rating=d.imdbRating;it.ratedAt=Date.now();it.guess=!id}
+      else{if(id)it.imdb=id;problem=d.Error}
+    }catch(e){if(id)it.imdb=id;problem=e===401?'OMDb key is wrong or the daily limit is used up.':'Could not load. Check your internet.'}
+    save();
+  }
+  if(turn!==infoTurn)return;
+  body.textContent='';
+  body.append(el('div','rate',it.rating&&it.rating!=='N/A'?'⭐ IMDb '+it.rating:'No rating yet'));
+  if(it.imdb){
+    const row=el('div','idrow'),copy=btn('📋 Copy',()=>copyText(it.imdb,copy));
+    row.append(el('span','',it.imdb),copy);
+    const a=el('a','dl','Open on IMDb');a.href='https://www.imdb.com/title/'+it.imdb+'/';a.target='_blank';a.rel='noopener';
+    body.append(row,a);
+    if(it.guess)body.append(el('small','','Matched by name only. Please check it on IMDb.'));
+  }
+  if(problem)body.append(el('small','',problem),btn('Change OMDb key',()=>{try{localStorage.removeItem('omdbKey')}catch(e){}openInfo(it)}));
+  body.append(el('p'));
+}
+$('info').onclick=e=>{if(e.target===$('info')&&e.offsetY<0)$('info').close()};
 let linkItem=null;
 function openLink(it){linkItem=it;$('link').value=it.dl||'';$('linkdlg').showModal()}
 $('linkcancel').onclick=()=>$('linkdlg').close();
