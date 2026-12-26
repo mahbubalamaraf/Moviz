@@ -94,15 +94,19 @@ button#add[hidden]{display:none}
 #fabmenu button{white-space:nowrap;padding:8px 16px;font-size:12px;border:0;border-radius:30px;color:#fff;background:linear-gradient(135deg,#ff512f,#dd2476);box-shadow:0 6px 16px rgba(0,0,0,.3)}
 /* plain red plus */
 button#add{width:40px;height:40px;background:none;box-shadow:none;color:#d32f2f}
-/* cyclist on the countdown bar */
-.bar{overflow:visible;margin-top:26px}
-.bar i{position:relative}
-.bar i::after{content:'';position:absolute;right:-14px;bottom:0;width:30px;height:25px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2036%2030%22%20fill%3D%22none%22%20stroke%3D%22%23d32f2f%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2223%22%20r%3D%226%22/%3E%3Cpath%20stroke-width%3D%221%22%20d%3D%22M8%2017v12M2%2023h12%22/%3E%3CanimateTransform%20attributeName%3D%22transform%22%20type%3D%22rotate%22%20from%3D%220%208%2023%22%20to%3D%22360%208%2023%22%20dur%3D%220.8s%22%20repeatCount%3D%22indefinite%22/%3E%3C/g%3E%3Cg%3E%3Ccircle%20cx%3D%2228%22%20cy%3D%2223%22%20r%3D%226%22/%3E%3Cpath%20stroke-width%3D%221%22%20d%3D%22M28%2017v12M22%2023h12%22/%3E%3CanimateTransform%20attributeName%3D%22transform%22%20type%3D%22rotate%22%20from%3D%220%2028%2023%22%20to%3D%22360%2028%2023%22%20dur%3D%220.8s%22%20repeatCount%3D%22indefinite%22/%3E%3C/g%3E%3Cpath%20d%3D%22M8%2023L14%2016H24L18%2023H8M14%2016L18%2023M24%2016L28%2023M24%2016L23%2013H26%22/%3E%3Cpath%20d%3D%22M14%2014L21%2018L18%2025%22%3E%3Canimate%20attributeName%3D%22d%22%20values%3D%22M14%2014L21%2018L18%2025%3BM14%2014L20%2016L18%2021%3BM14%2014L21%2018L18%2025%22%20dur%3D%220.8s%22%20repeatCount%3D%22indefinite%22/%3E%3C/path%3E%3Cpath%20d%3D%22M14%2014L20%207L25%2013%22/%3E%3Ccircle%20cx%3D%2223%22%20cy%3D%224%22%20r%3D%223%22%20fill%3D%22%23d32f2f%22/%3E%3C/svg%3E") center/contain no-repeat}
+/* gold and red countdown bar */
+.bar i{background:linear-gradient(90deg,#ffd700,#ff9f1a,#d32f2f)}
+#tools{display:flex;gap:6px;align-items:center}
+#find{border:1px solid var(--line);font-size:12px;padding:3px 8px;line-height:1.4}
+#q{margin:0 0 12px;padding:7px 12px;font-size:12px;border-radius:30px}
+.dl{display:inline-block;margin-bottom:8px;text-decoration:none}
 </style>
 </head>
 <body>
-<div id="head"><div id="by">Made with Robin❤️</div><button type="button" id="theme" aria-label="Change color"></button></div>
+<div id="head"><div id="by">Made with Robin❤️</div><div id="tools"><button type="button" id="find" aria-label="Search reminders" aria-expanded="false">🔍</button><button type="button" id="theme" aria-label="Change color"></button></div></div>
 <nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button><button type="button" data-tab="anime">Anime</button><button type="button" data-tab="upcoming">Upcoming</button></nav>
+<input type="search" id="q" placeholder="Search this tab" aria-label="Search this tab" autocomplete="off" hidden>
+<p class="empty" id="none" hidden>No match in this tab.</p>
 <main id="list"></main>
 <div id="fabmenu"><button type="button" data-new="movie">New movie</button><button type="button" data-new="series">New series</button></div>
 <button type="button" id="add" class="main" aria-label="Add reminder" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -117,6 +121,14 @@ button#add{width:40px;height:40px;background:none;box-shadow:none;color:#d32f2f}
 <div class="act"><button type="button" id="cancel">Cancel</button><button class="main">Save</button></div>
 <small id="msg"></small>
 <label id="keybox">TMDB API key (needed for movie search)<input id="key" autocomplete="off"></label>
+</form>
+</dialog>
+
+<dialog id="linkdlg">
+<form id="linkform">
+<label>Download link<input id="link" type="url" placeholder="https://" autocomplete="off"></label>
+<div class="act"><button type="button" id="linkcancel">Cancel</button><button class="main">Save</button></div>
+<small>Leave empty and save to remove the link.</small>
 </form>
 </dialog>
 
@@ -245,10 +257,10 @@ async function searchShows(q,kindName){
   const maze=async()=>(await get('https://api.tvmaze.com/search/shows?q='+e)).map(({show:x})=>({id:x.id,type:'maze',name:x.name,date:x.premiered,pic:x.image?x.image.medium:''}));
   const simkl=async()=>simklId()?(await simklApi('search/'+cat,'&q='+e)).map(x=>({id:x.ids.simkl_id||x.ids.simkl,type:'simkl',cat,name:x.title_en||x.title,date:x.year?String(x.year):'',
     pic:x.poster?'https://wsrv.nl/?url=https://simkl.in/posters/'+x.poster+'_m.webp':''})):[];
-  const res=await Promise.allSettled((cat==='anime'?[simkl,tm,maze]:[tm,maze,simkl]).map(f=>f()));
+  const res=await Promise.allSettled((cat==='anime'?[simkl,tm,maze]:[tm,maze,simkl]).map(f=>Promise.race([f(),new Promise((ok,no)=>setTimeout(()=>no('timeout'),6000))])));
   const lists=res.map(r=>r.status==='fulfilled'?r.value:[]),all=new Map();
   for(let i=0;i<Math.max(...lists.map(l=>l.length));i++)for(const l of lists){
-    const x=l[i];if(!x)continue;
+    const x=l[i];if(!x||!x.name)continue;
     const k=x.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')+(x.date||'').slice(0,4);
     if(all.has(k))all.get(k).alts.push(x);else all.set(k,{...x,alts:[]});
   }
@@ -408,13 +420,14 @@ function render(){
       if(del.dataset.sure){items=items.filter(x=>x!==it);save();render()}
       else{del.dataset.sure=1;del.textContent='Confirm?'}
     });
-    menu.append(btn('Share',()=>share(it)),del);
+    menu.append(btn('Link',()=>openLink(it)),btn('Share',()=>share(it)),del);
     const more=btn('⋮',()=>{
       menu.hidden=!menu.hidden;
       more.setAttribute('aria-expanded',!menu.hidden);
       if(menu.hidden){delete del.dataset.sure;del.textContent='Delete'}
     });
     more.className='more';more.setAttribute('aria-label','Options');more.setAttribute('aria-expanded','false');
+    if(it.dl){const a=el('a','dl','⬇ Download link');a.href=it.dl;a.target='_blank';a.rel='noopener';card.append(a)}
     act.append(menu,more);card.append(act);list.append(card);
   }
   if(tab==='anime'||tab==='series')suggest();
@@ -593,11 +606,13 @@ function search(){
     try{
       if(movie&&!getKey()){$('msg').textContent='Add your TMDB API key below to search movies.';return}
       let found;
+      $('msg').textContent='Searching...';
       if(movie){
         const d=await tmdb('search/movie','&query='+encodeURIComponent(q));
         found=d.results.map(x=>({id:x.id,type:'movie',name:x.title,date:x.release_date,pic:x.poster_path?IMG+x.poster_path:''}));
       }else found=await searchShows(q,formKind);
       if(my!==seq)return;
+      $('msg').textContent='';
       if(!found.length)$('msg').textContent='No match found. You can type the details yourself.';
       found.slice(0,movie?6:10).forEach(x=>{
         const b=btn('',()=>pick(x));
@@ -658,6 +673,34 @@ try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}
 render();notify();refresh();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setInterval(tick,1000);
+let linkItem=null;
+function openLink(it){linkItem=it;$('link').value=it.dl||'';$('linkdlg').showModal()}
+$('linkcancel').onclick=()=>$('linkdlg').close();
+$('linkform').onsubmit=e=>{
+  e.preventDefault();
+  const v=$('link').value.trim();
+  if(v&&!/^(https?:|magnet:)/i.test(v)){alert('Use a link that starts with http:// or https://');return}
+  const old=linkItem.dl;linkItem.dl=v;
+  if(!save()){linkItem.dl=old;return}
+  $('linkdlg').close();render();
+};
+// filter the cards of the open tab by name
+function filterCards(){
+  const q=$('q').value.trim().toLowerCase();
+  let shown=0;
+  $('list').querySelectorAll('.card').forEach(c=>{c.hidden=!c.querySelector('h2').textContent.toLowerCase().includes(q);if(!c.hidden)shown++});
+  $('none').hidden=!q||shown>0;
+}
+function toggleFind(open){
+  $('q').hidden=!open;$('find').setAttribute('aria-expanded',open);
+  if(open)$('q').focus();else $('q').value='';
+  filterCards();
+}
+$('find').onclick=()=>toggleFind($('q').hidden);
+$('q').oninput=filterCards;
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>toggleFind(false)));
+// cards are redrawn or loaded later, so filter those too
+new MutationObserver(filterCards).observe($('list'),{childList:true,subtree:true});
 </script>
 </body>
 </html>
