@@ -228,7 +228,8 @@ async function share(it){
     const a=el('a');a.href=url;a.download='moviz.png';a.click();
   }catch(e){if(e.name!=='AbortError'&&!/cancel/i.test(e.message))alert('Could not share.')}
 }
-async function get(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+const within=(p,ms)=>Promise.race([p,new Promise((ok,no)=>setTimeout(()=>no('timeout'),ms))]);
+async function get(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
   const r=await fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t));if(!r.ok)throw r.status;return r.json()}
 const tmdb=(path,q='')=>get('https://api.themoviedb.org/3/'+path+'?api_key='+encodeURIComponent(getKey())+q);
 // Netflix releases at midnight US Pacific time
@@ -593,9 +594,10 @@ async function pick(x){
   $('name').value=x.name;pic=x.pic;src=null;autoAt='';
   $('when').value='';$('note').value='';$('poster').value='';
   let n,used=x;
+  $('msg').textContent='Finding release date...';
   for(const c of [x,...(x.alts||[])]){
     let r;
-    try{r=await lookup(c)}catch(e){continue}
+    try{r=await within(lookup(c),8000)}catch(e){if(my!==seq)return;continue}
     if(my!==seq)return;
     if(!n||r.at>Date.now()){n=r;used=c}
     if(r.at>Date.now())break;
@@ -720,7 +722,7 @@ async function openInfo(it){
   let problem='';
   if(!it.imdb||!it.ratedAt||Date.now()-it.ratedAt>86400000){
     body.append(el('p','empty','Loading...'));
-    const id=it.imdb||await findImdb(it);
+    const id=it.imdb||await within(findImdb(it),8000).catch(()=>'');
     try{
       const d=await get('https://www.omdbapi.com/?apikey='+encodeURIComponent(omdbKey())+(id?'&i='+id:'&t='+encodeURIComponent(it.name)));
       if(d.Response==='True'){it.imdb=d.imdbID;it.rating=d.imdbRating;it.ratedAt=Date.now();it.guess=!id}
