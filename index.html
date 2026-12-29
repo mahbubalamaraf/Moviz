@@ -124,6 +124,7 @@ button#add{color:var(--hi)}
 #find[aria-expanded=true]{color:#fff;background:linear-gradient(135deg,#0b6e3a,#1fb866)}
 #find svg,#theme svg{width:13px;height:13px}
 .beat svg{width:13px;height:13px;vertical-align:-2px}
+.badge{display:inline-block;font-size:9px;font-weight:700;color:var(--hi);border:1px solid var(--hi);border-radius:20px;padding:1px 7px;margin:4px 4px 0 0}
 </style>
 </head>
 <body>
@@ -438,6 +439,7 @@ function render(){
     act.append(menu,more);card.append(act);list.append(card);
   }
   if(tab==='anime'||tab==='series')suggest();
+  if(tab==='movie')monthMovies();
   tick();
 }
 // already in reminders (or watched)
@@ -528,6 +530,67 @@ function newSeries(box){
     }catch(e){state.textContent='Could not load. Check your internet.';more.hidden=false}
   }
   load();
+}
+// this month's movies, most popular first
+const REGIONS=[['Hollywood','&with_original_language=en&with_origin_country=US'],['Hindi','&with_original_language=hi'],['South','&with_original_language=ta%7Cte%7Cml%7Ckn']];
+let region=0;
+// small Theatre / OTT labels, looked up once per movie
+const releaseCache={};
+async function labels(x,box,monthEnd){
+  try{
+    await null; // the card must be in place first
+    const all=releaseCache[x.id]||(releaseCache[x.id]=(await tmdb('movie/'+x.id+'/release_dates')).results.flatMap(c=>c.release_dates));
+    const has=types=>all.some(v=>types.includes(v.type)&&v.release_date.slice(0,10)<=monthEnd);
+    // out in theatres with no OTT date this month: leave it off the list
+    const today=local(Date.now()).slice(0,10);
+    if(all.some(v=>[2,3].includes(v.type)&&v.release_date.slice(0,10)<=today)&&!has([4])){box.closest('.card').remove();return}
+    if(has([2,3]))box.append(el('span','badge','Theatre'));
+    if(has([4]))box.append(el('span','badge','OTT'));
+  }catch(e){}
+}
+const hiddenMovies=()=>{try{return JSON.parse(localStorage.getItem('movieHidden'))||[]}catch(e){return []}};
+function monthMovies(){
+  const box=el('div'),chips=el('div','act');$('list').append(box);
+  box.append(el('h2','sec','This month’s movies'),chips);
+  REGIONS.forEach(([text],i)=>{const b=btn(text,()=>{region=i;render()});if(i===region)b.className='main';chips.append(b)});
+  if(!getKey()){box.append(el('p','empty','Add your TMDB API key first (Movies > Add reminder).'));return}
+  const grid=el('div'),state=el('p','empty'),more=btn('Load more',()=>load(1));
+  more.className='main';box.append(grid,state,more);
+  const now=new Date(),day=d=>local(d.getTime()).slice(0,10);
+  const query=REGIONS[region][1]+'&sort_by=popularity.desc&with_release_type=2%7C3%7C4&primary_release_date.gte='+day(new Date(now.getFullYear(),now.getMonth(),1))+'&primary_release_date.lte='+day(new Date(now.getFullYear(),now.getMonth()+1,0));
+  const today=day(now),end=day(new Date(now.getFullYear(),now.getMonth()+1,0)),seen=new Set(),gone=hiddenMovies();
+  let page=0;
+  async function load(count){
+    more.hidden=true;state.textContent='Loading...';
+    try{
+      let total=1;
+      for(let n=0;n<count&&page<total;n++){
+        const d=await tmdb('discover/movie',query+'&page='+(page+1));
+        page++;total=d.total_pages;
+        d.results.map(x=>({id:x.id,type:'movie',name:x.title,date:x.release_date,pic:x.poster_path?IMG+x.poster_path:''}))
+          .filter(x=>x.date&&!saved(x)&&!seen.has(x.id)&&!gone.includes(x.id)).forEach(x=>{
+            seen.add(x.id);
+            const card=el('section','card'),top=el('div','top'),info=el('div','info');
+            if(x.pic){const i=el('img');i.src=x.pic;i.alt='';i.loading='lazy';top.append(i)}
+            info.append(el('h2','',x.name),el('p','',new Date(x.date+'T00:00').toLocaleDateString('en-GB',{dateStyle:'medium'})+(x.date<=today?' · Released':'')));
+            const tags=el('div');info.append(tags);labels(x,tags,end);
+            top.append(info,btn('Remind',()=>{openForm(null,'movie');pick(x)}));
+            card.append(top);grid.append(card);
+            if(x.date<=today){
+              const cross=btn('✕',()=>{
+                try{localStorage.setItem('movieHidden',JSON.stringify([...hiddenMovies(),x.id]))}catch(e){}
+                card.remove();
+              });
+              cross.className='cross';cross.setAttribute('aria-label','Remove this movie');
+              card.classList.add('closable');card.prepend(cross);
+            }
+          });
+      }
+      state.textContent=grid.children.length?'':'Nothing found this month.';
+      more.hidden=page>=total;
+    }catch(e){state.textContent=e===401?'Wrong API key.':'Could not load. Check your internet.';more.hidden=false}
+  }
+  load(3);
 }
 async function suggest(){
   const series=tab==='series';
