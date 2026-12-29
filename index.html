@@ -534,31 +534,29 @@ function newSeries(box){
 // this month's movies, most popular first
 const REGIONS=[['Hollywood','&with_original_language=en&with_origin_country=US'],['Hindi','&with_original_language=hi'],['South','&with_original_language=ta%7Cte%7Cml%7Ckn']];
 let region=0;
-// small Theatre / OTT labels, looked up once per movie
-const releaseCache={};
-async function labels(x,box,monthEnd){
-  try{
-    await null; // the card must be in place first
-    const all=releaseCache[x.id]||(releaseCache[x.id]=(await tmdb('movie/'+x.id+'/release_dates')).results.flatMap(c=>c.release_dates));
-    const has=types=>all.some(v=>types.includes(v.type)&&v.release_date.slice(0,10)<=monthEnd);
-    // out in theatres with no OTT date this month: leave it off the list
-    const today=local(Date.now()).slice(0,10);
-    if(all.some(v=>[2,3].includes(v.type)&&v.release_date.slice(0,10)<=today)&&!has([4])){box.closest('.card').remove();return}
-    if(has([2,3]))box.append(el('span','badge','Theatre'));
-    if(has([4]))box.append(el('span','badge','OTT'));
-  }catch(e){}
+// first digital release date of each movie
+const digitalCache={};
+async function digitalDate(id){
+  if(digitalCache[id]===undefined){
+    const d=await tmdb('movie/'+id+'/release_dates');
+    digitalCache[id]=d.results.flatMap(c=>c.release_dates).filter(v=>v.type===4).map(v=>v.release_date.slice(0,10)).sort()[0]||'';
+  }
+  return digitalCache[id];
 }
 const hiddenMovies=()=>{try{return JSON.parse(localStorage.getItem('movieHidden'))||[]}catch(e){return []}};
 function monthMovies(){
   const box=el('div'),chips=el('div','act');$('list').append(box);
-  box.append(el('h2','sec','This month’s movies'),chips);
+  box.append(el('h2','sec','Upcoming OTT movies'),chips);
   REGIONS.forEach(([text],i)=>{const b=btn(text,()=>{region=i;render()});if(i===region)b.className='main';chips.append(b)});
   if(!getKey()){box.append(el('p','empty','Add your TMDB API key first (Movies > Add reminder).'));return}
   const grid=el('div'),state=el('p','empty'),more=btn('Load more',()=>load(1));
   more.className='main';box.append(grid,state,more);
   const now=new Date(),day=d=>local(d.getTime()).slice(0,10);
-  const query=REGIONS[region][1]+'&sort_by=popularity.desc&with_release_type=2%7C3%7C4&primary_release_date.gte='+day(new Date(now.getFullYear(),now.getMonth(),1))+'&primary_release_date.lte='+day(new Date(now.getFullYear(),now.getMonth()+1,0));
-  const today=day(now),end=day(new Date(now.getFullYear(),now.getMonth()+1,0)),seen=new Set(),gone=hiddenMovies();
+  // today up to the same date next month
+  const next=new Date(now.getFullYear(),now.getMonth()+1,now.getDate());
+  if(next.getDate()!==now.getDate())next.setDate(0);
+  const query=REGIONS[region][1]+'&sort_by=popularity.desc&with_release_type=4&release_date.gte='+day(now)+'&release_date.lte='+day(next);
+  const today=day(now),end=day(next),seen=new Set(),gone=hiddenMovies();
   let page=0;
   async function load(count){
     more.hidden=true;state.textContent='Loading...';
@@ -567,13 +565,13 @@ function monthMovies(){
       for(let n=0;n<count&&page<total;n++){
         const d=await tmdb('discover/movie',query+'&page='+(page+1));
         page++;total=d.total_pages;
-        d.results.map(x=>({id:x.id,type:'movie',name:x.title,date:x.release_date,pic:x.poster_path?IMG+x.poster_path:''}))
-          .filter(x=>x.date&&!saved(x)&&!seen.has(x.id)&&!gone.includes(x.id)).forEach(x=>{
+        const found=await Promise.all(d.results.map(async x=>({id:x.id,type:'movie',rel:'digital',name:x.title,date:await digitalDate(x.id).catch(()=>''),pic:x.poster_path?IMG+x.poster_path:''})));
+        found.filter(x=>x.date>=today&&x.date<=end&&!saved(x)&&!seen.has(x.id)&&!gone.includes(x.id)).forEach(x=>{
             seen.add(x.id);
             const card=el('section','card'),top=el('div','top'),info=el('div','info');
             if(x.pic){const i=el('img');i.src=x.pic;i.alt='';i.loading='lazy';top.append(i)}
-            info.append(el('h2','',x.name),el('p','',new Date(x.date+'T00:00').toLocaleDateString('en-GB',{dateStyle:'medium'})+(x.date<=today?' · Released':'')));
-            const tags=el('div');info.append(tags);labels(x,tags,end);
+            info.append(el('h2','',x.name),el('p','',new Date(x.date+'T00:00').toLocaleDateString('en-GB',{dateStyle:'medium'})+(x.date===today?' · Today':'')));
+            info.append(el('span','badge','OTT'));
             top.append(info,btn('Remind',()=>{openForm(null,'movie');pick(x)}));
             card.append(top);grid.append(card);
             if(x.date<=today){
@@ -586,7 +584,7 @@ function monthMovies(){
             }
           });
       }
-      state.textContent=grid.children.length?'':'Nothing found this month.';
+      state.textContent=grid.children.length?'':'No OTT release found.';
       more.hidden=page>=total;
     }catch(e){state.textContent=e===401?'Wrong API key.':'Could not load. Check your internet.';more.hidden=false}
   }
