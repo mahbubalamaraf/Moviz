@@ -125,11 +125,51 @@ button#add{color:var(--hi)}
 #find svg,#theme svg{width:13px;height:13px}
 .beat svg{width:13px;height:13px;vertical-align:-2px}
 .badge{display:inline-block;font-size:9px;font-weight:700;color:var(--hi);border:1px solid var(--hi);border-radius:20px;padding:1px 7px;margin:4px 4px 0 0}
+#burger{width:30px;height:30px;min-height:0;padding:0;margin-right:10px;display:grid;place-items:center;border:0;background:none;color:var(--hi)}
+#burger svg{width:22px;height:22px}
+#by{margin-right:auto}
+#side{margin:0 auto 0 0;width:230px;max-width:75vw;height:100%;max-height:100%;border:0;border-radius:0 22px 22px 0;padding:calc(24px + env(safe-area-inset-top)) 14px 20px}
+#side[open]{animation:slide .2s ease-out}
+@keyframes slide{from{transform:translateX(-100%)}}
+#side header{margin:0 -14px 18px;padding:0 20px 16px;border-bottom:1px solid rgba(31,184,102,.3)}
+#side header b{display:block;font-size:22px;color:var(--hi);letter-spacing:.5px}
+#side header small{color:var(--dim)}
+#side nav{display:flex;flex-direction:column;gap:4px}
+#side nav button{display:flex;align-items:center;gap:12px;position:relative;font-size:14px;padding:9px 10px;text-align:left;background:none;border:0;border-radius:12px;box-shadow:none;color:var(--ink)}
+#side nav i{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:rgba(31,184,102,.12);color:var(--hi)}
+#side nav svg{width:18px;height:18px}
+#side nav button[aria-pressed=true]{background:linear-gradient(90deg,rgba(31,184,102,.28),rgba(31,184,102,.02));color:var(--hi);font-weight:700}
+#side nav button[aria-pressed=true]::before{content:'';position:absolute;left:-14px;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:var(--hi)}
+#side nav button[aria-pressed=true] i{background:linear-gradient(135deg,#0b6e3a,#1fb866);color:#fff;box-shadow:0 4px 12px rgba(31,184,102,.4)}
+#tools{margin-left:auto}
+#side #theme{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;height:auto;margin-top:18px;padding:12px 18px;border-radius:12px;font-size:13px}
+#side #theme::after{content:'Dark mode';color:var(--ink)}
+:root[data-theme=dark] #side #theme::after{content:'Light mode'}
+.time{gap:6px;border:0;padding:0}
+.time>div{background:linear-gradient(180deg,rgba(31,184,102,.2),rgba(31,184,102,.05));border:1px solid rgba(31,184,102,.3);border-radius:14px;padding:8px 2px 6px}
+.time span{display:block;font-size:9px;text-transform:uppercase;letter-spacing:1px}
+.time.soon>div{background:rgba(229,32,46,.14);border-color:#e5202e}
+.time.soon b,.time.soon span{color:#e5202e}
+/* digital clock countdown */
+.time{gap:0;margin:10px 0;padding:8px 0 6px;border-radius:40px;background:rgba(31,184,102,.1)}
+.time>div{position:relative;background:none;border:0;border-radius:0;padding:0}
+.time>div+div::before{content:':';position:absolute;left:-2px;top:1px;font-size:18px;font-weight:700;color:var(--hi);opacity:.5}
+.time b{font-size:22px;font-weight:800;line-height:1.2;color:var(--ink)}
+.time span{font-size:8px;letter-spacing:1.5px;color:var(--hi)}
+.time.soon{background:rgba(229,32,46,.14)}
+.time.soon>div{background:none}
+.time.soon>div+div::before{color:#e5202e}
+/* theme switch: icon, label, sliding toggle */
+#side #theme{justify-content:flex-start;gap:12px;padding:16px 10px 4px;border:0;border-top:1px solid rgba(31,184,102,.3);border-radius:0;background:none;box-shadow:none;transform:none;color:var(--hi)}
+#side #theme svg{width:18px;height:18px}
+#side #theme::after,:root[data-theme=dark] #side #theme::after{content:'Dark mode';font-size:14px;color:var(--ink)}
+#side #theme::before{content:'';order:1;margin-left:auto;width:42px;height:24px;border-radius:30px;background:radial-gradient(circle at 12px 12px,#fff 9px,transparent 10px),rgba(128,150,138,.45)}
+:root[data-theme=dark] #side #theme::before{background:radial-gradient(circle at 30px 12px,#fff 9px,transparent 10px),#1fb866}
 </style>
 </head>
 <body>
-<div id="head"><div id="by"><span class="shine">Made with Robin</span><span class="beat"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8f08a"/><stop offset="1" stop-color="#0b8f4a"/></linearGradient></defs><path fill="url(#hg)" d="M12 21S3 15.6 3 9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.600-9 12-9 12z"/></svg></span></div><div id="tools"><button type="button" id="find" aria-label="Search reminders" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5 16 16"/></svg></button><button type="button" id="theme" aria-label="Change color"></button></div></div>
-<nav><button type="button" data-tab="movie">Movies</button><button type="button" data-tab="series">Series</button><button type="button" data-tab="anime">Anime</button><button type="button" data-tab="upcoming">Upcoming</button></nav>
+<div id="head"><button type="button" id="burger" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16"/></svg></button><div id="by"><span class="shine">Made with Robin</span><span class="beat"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8f08a"/><stop offset="1" stop-color="#0b8f4a"/></linearGradient></defs><path fill="url(#hg)" d="M12 21S3 15.6 3 9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.600-9 12-9 12z"/></svg></span></div><div id="tools"><button type="button" id="find" aria-label="Search reminders" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5 16 16"/></svg></button></div></div>
+<h2 class="sec" id="where"></h2>
 <input type="search" id="q" placeholder="Search this tab" aria-label="Search this tab" autocomplete="off" hidden>
 <p class="empty" id="none" hidden>No match in this tab.</p>
 <main id="list"></main>
@@ -158,6 +198,8 @@ button#add{color:var(--hi)}
 </dialog>
 
 <dialog id="info"></dialog>
+
+<dialog id="side" aria-label="Menu"><header><b>Moviz</b><small>Release reminders</small></header><nav><button type="button" data-tab="movie"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></svg></i>Movies</button><button type="button" data-tab="series"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 3 4 4 4-4"/></svg></i>Series</button><button type="button" data-tab="anime"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/></svg></i>Anime</button><button type="button" data-tab="upcoming"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></i>Upcoming</button></nav><button type="button" id="theme" aria-label="Change color"></button></dialog>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -392,11 +434,12 @@ function render(){
   const list=$('list'),now=Date.now();
   list.textContent='';
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
+  $('where').textContent=document.querySelector('[data-tab="'+tab+'"]').textContent;
   $('add').hidden=tab!=='movie'&&tab!=='series';
   if(tab==='upcoming')return upcoming();
   if(tab==='series'||tab==='anime')list.append(finder(tab));
   const shown=items.filter(x=>tab==='watched'?x.watched:!x.watched&&kind(x)===tab)
-    .sort((a,b)=>(a.at<=now)-(b.at<=now)||a.at-b.at);
+    .sort((a,b)=>(b.at<=now)-(a.at<=now)||(a.at<=now?b.at-a.at:a.at-b.at));
   if(!shown.length&&tab!=='anime'&&tab!=='series'){list.append(el('p','empty',tab==='watched'?'Nothing watched yet.':'No reminders yet.'));return}
   for(const it of shown){
     const card=el('section','card'),top=el('div','top'),info=el('div','info');
@@ -666,7 +709,7 @@ function tick(){
       return;
     }
     const v=[Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60];
-    box.className='time';box.textContent='';
+    box.className=s<=1800?'time soon':'time';box.textContent='';
     ['Days','Hours','Mins','Secs'].forEach((n,i)=>{const d=el('div');d.append(el('b','',String(v[i]).padStart(2,'0')),el('span','',n));box.append(d)});
   });
 }
@@ -778,6 +821,16 @@ try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}
 render();notify();refresh();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setInterval(tick,1000);
+// sidebar menu: closes after picking a tab or tapping outside
+// page change: the new page slides in like in a native app
+let lastPage=0;
+document.querySelectorAll('[data-tab]').forEach((b,i)=>b.addEventListener('click',()=>{
+  if(i===lastPage||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const from=i>lastPage?'40px':'-40px';lastPage=i;scrollTo(0,0);
+  [$('where'),$('list')].forEach((e,n)=>e.animate&&e.animate([{opacity:0,transform:'translateX('+from+')'},{opacity:1,transform:'none'}],{duration:320,delay:n*60,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'}));
+}));
+$('burger').onclick=()=>$('side').showModal();
+$('side').onclick=e=>{if(e.target.closest('[data-tab]')||(e.target===$('side')&&e.offsetX>$('side').offsetWidth))$('side').close()};
 // IMDb panel: asked only when opened, then kept for a day to save the OMDb limit
 const omdbKey=()=>{try{return localStorage.getItem('omdbKey')||''}catch(e){return ''}};
 async function findImdb(it){
