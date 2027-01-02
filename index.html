@@ -165,6 +165,29 @@ button#add{color:var(--hi)}
 #side #theme::after,:root[data-theme=dark] #side #theme::after{content:'Dark mode';font-size:14px;color:var(--ink)}
 #side #theme::before{content:'';order:1;margin-left:auto;width:42px;height:24px;border-radius:30px;background:radial-gradient(circle at 12px 12px,#fff 9px,transparent 10px),rgba(128,150,138,.45)}
 :root[data-theme=dark] #side #theme::before{background:radial-gradient(circle at 30px 12px,#fff 9px,transparent 10px),#1fb866}
+#add,#fabmenu{display:none!important}
+#side .row{display:flex;align-items:center;gap:6px}
+#side .row [data-tab]{flex:1}
+#side nav button.addbtn{flex:none;font-size:12px;font-weight:700;padding:6px 14px;border-radius:30px;border:1px solid rgba(31,184,102,.5);color:var(--hi)}
+#side.closing{animation:slideout .22s ease-in forwards}
+@keyframes slideout{to{transform:translateX(-100%)}}
+#side::backdrop,#dlg::backdrop{transition:opacity .22s}
+#side.closing::backdrop,#dlg.closing::backdrop{opacity:0}
+/* add / edit page */
+#dlg{width:100%;max-width:520px;height:100%;max-height:100%;margin:0 auto;border:0;border-radius:0;padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+#dlg[open]{animation:page .25s cubic-bezier(.2,.8,.2,1)}
+#dlg.closing{animation:pageout .22s ease-in forwards}
+@keyframes pageout{to{transform:translateX(100%);opacity:.4}}
+@keyframes page{from{transform:translateX(100%);opacity:.4}}
+#dlg header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+#dlg header h2{font-size:18px;color:var(--hi)}
+#back{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;border:0;background:rgba(31,184,102,.14);color:var(--hi);font-size:18px}
+#dlg label{font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--hi);margin-bottom:16px}
+#dlg input{margin-top:7px;padding:13px 14px;border-radius:14px;border:1px solid rgba(31,184,102,.3);background:rgba(31,184,102,.07);color:var(--ink);font-weight:400}
+#dlg input:focus{outline:0;border-color:#1fb866;box-shadow:0 0 0 3px rgba(31,184,102,.2)}
+#dlg #poster{border-style:dashed;font-size:11px}
+#dlg .act{gap:10px;margin-top:8px}
+#dlg .act button{flex:1;padding:13px;font-size:14px;border-radius:30px}
 </style>
 </head>
 <body>
@@ -178,6 +201,7 @@ button#add{color:var(--hi)}
 
 <dialog id="dlg">
 <form id="form">
+<header><button type="button" id="back" aria-label="Back">←</button><h2 id="ftitle"></h2></header>
 <label>Movie or series name<input id="name" required maxlength="80" autocomplete="off"></label>
 <div id="res"></div>
 <label>Season, episode or note (optional)<input id="note" maxlength="80"></label>
@@ -199,7 +223,7 @@ button#add{color:var(--hi)}
 
 <dialog id="info"></dialog>
 
-<dialog id="side" aria-label="Menu"><header><b>Moviz</b><small>Release reminders</small></header><nav><button type="button" data-tab="movie"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></svg></i>Movies</button><button type="button" data-tab="series"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 3 4 4 4-4"/></svg></i>Series</button><button type="button" data-tab="anime"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/></svg></i>Anime</button><button type="button" data-tab="upcoming"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></i>Upcoming</button></nav><button type="button" id="theme" aria-label="Change color"></button></dialog>
+<dialog id="side" aria-label="Menu"><header><b>Moviz</b><small>Release reminders</small></header><nav><div class="row"><button type="button" data-tab="movie"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></svg></i>Movies</button><button type="button" class="addbtn" data-add="movie" aria-label="Add movie">Add</button></div><div class="row"><button type="button" data-tab="series"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 3 4 4 4-4"/></svg></i>Series</button><button type="button" class="addbtn" data-add="series" aria-label="Add series">Add</button></div><div class="row"><button type="button" data-tab="anime"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/></svg></i>Anime</button><button type="button" class="addbtn" data-add="anime" aria-label="Add anime">Add</button></div><button type="button" data-tab="upcoming"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></i>Upcoming</button></nav><button type="button" id="theme" aria-label="Change color"></button></dialog>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -301,11 +325,14 @@ async function simklEpisodes(src){
     .sort((a,b)=>a.at-b.at);
 }
 // TMDB + TVmaze + Simkl together; the same show is listed once, the others kept as backups
+// Japanese, Chinese or Korean animation counts as anime
+const animeTmdb=x=>(x.genre_ids||[]).includes(16)&&['ja','zh','ko','cn'].includes(x.original_language);
+const animeMaze=x=>(x.genres||[]).includes('Anime')||(x.type==='Animation'&&['Japanese','Chinese','Korean'].includes(x.language));
 async function searchShows(q,kindName){
   const e=encodeURIComponent(q),cat=kindName==='anime'?'anime':'tv';
-  const tm=async()=>getKey()?(await tmdb('search/tv','&query='+e)).results.map(x=>({id:x.id,type:'tv',name:x.name,date:x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''})):[];
-  const maze=async()=>(await get('https://api.tvmaze.com/search/shows?q='+e)).map(({show:x})=>({id:x.id,type:'maze',name:x.name,date:x.premiered,pic:x.image?x.image.medium:''}));
-  const simkl=async()=>simklId()?(await simklApi('search/'+cat,'&q='+e)).map(x=>({id:x.ids.simkl_id||x.ids.simkl,type:'simkl',cat,name:x.title_en||x.title,date:x.year?String(x.year):'',
+  const tm=async()=>getKey()?(await tmdb('search/tv','&query='+e)).results.filter(x=>animeTmdb(x)===(cat==='anime')).map(x=>({id:x.id,type:'tv',name:x.name,date:x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''})):[];
+  const maze=async()=>(await get('https://api.tvmaze.com/search/shows?q='+e)).filter(({show})=>animeMaze(show)===(cat==='anime')).map(({show:x})=>({id:x.id,type:'maze',name:x.name,date:x.premiered,pic:x.image?x.image.medium:''}));
+  const simkl=async()=>simklId()?(await simklApi('search/'+cat,'&q='+e)).filter(x=>x.type!=='movie'&&x.anime_type!=='movie').map(x=>({id:x.ids.simkl_id||x.ids.simkl,type:'simkl',cat,name:x.title_en||x.title,date:x.year?String(x.year):'',
     pic:x.poster?'https://wsrv.nl/?url=https://simkl.in/posters/'+x.poster+'_m.webp':''})):[];
   const res=await Promise.allSettled((cat==='anime'?[simkl,tm,maze]:[tm,maze,simkl]).map(f=>Promise.race([f(),new Promise((ok,no)=>setTimeout(()=>no('timeout'),6000))])));
   const lists=res.map(r=>r.status==='fulfilled'?r.value:[]),all=new Map();
@@ -538,7 +565,7 @@ async function simklList(type){
     const x=f.metadata[e.simkl_id];
     // day-only entries: use 9 PM in the home timezone
     const at=e.has_time===false?Date.parse(new Date(e.date).toLocaleDateString('en-CA',{timeZone:zone})+'T21:00:00'+offset):Date.parse(e.date);
-    if(!x||(type==='anime'&&(x.total_episodes>50||(e.episode&&e.episode.episode>50)))||at<=now||at>end||(next[e.simkl_id]&&next[e.simkl_id].at<=at))continue;
+    if(!x||(type==='anime'&&(x.anime_type==='movie'||x.total_episodes>50||(e.episode&&e.episode.episode>50)))||at<=now||at>end||(next[e.simkl_id]&&next[e.simkl_id].at<=at))continue;
     next[e.simkl_id]={sid:e.simkl_id,at,name:x.title,note:e.episode?(type==='tv'?'Season '+e.episode.season+', ':'')+'Episode '+e.episode.episode:'Movie',
       pic:x.poster?'https://wsrv.nl/?url=https://simkl.in/posters/'+x.poster+'_m.webp':'',
       link:x.url.startsWith('http')?x.url:'https://simkl.com'+x.url,fans:(x.watching||0)+(x.plan_to_watch||0)};
@@ -560,7 +587,7 @@ function newSeries(box){
     try{
       const d=await tmdb('discover/tv','&sort_by=popularity.desc&without_genres=10763%2C10767&first_air_date.gte='+from+'&page='+(page+1));
       page++;state.textContent='';
-      d.results.map(x=>({id:x.id,type:'tv',name:x.name,date:x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''}))
+      d.results.filter(x=>!animeTmdb(x)).map(x=>({id:x.id,type:'tv',name:x.name,date:x.first_air_date,pic:x.poster_path?IMG+x.poster_path:''}))
         .filter(x=>x.date&&!saved(x)).forEach(x=>{
           const card=el('section','card'),top=el('div','top'),info=el('div','info');
           if(x.pic){const i=el('img');i.src=x.pic;i.alt='';top.append(i)}
@@ -720,9 +747,10 @@ function openForm(it,k){
   clearRes();editing=it||null;
   formKind=it?kind(it):k||(tab==='series'?'series':'movie');
   $('form').reset();$('key').value=getKey();showKey();
-  $('name').parentNode.firstChild.textContent=formKind==='movie'?'Movie name':'Series name';
+  $('name').parentNode.firstChild.textContent=formKind==='movie'?'Movie name':formKind==='anime'?'Anime name':'Series name';
   pic=it?it.pic:'';src=it?it.src||null:null;autoAt=it&&it.auto?local(it.at):'';
   if(it){$('name').value=it.name;$('note').value=it.note;$('when').value=local(it.at)}
+  $('ftitle').textContent=(it?'Edit ':'Add ')+(formKind==='movie'?'movie':formKind==='anime'?'anime':'series');
   $('dlg').showModal();
 }
 async function pick(x){
@@ -829,6 +857,21 @@ document.querySelectorAll('[data-tab]').forEach((b,i)=>b.addEventListener('click
   const from=i>lastPage?'40px':'-40px';lastPage=i;scrollTo(0,0);
   [$('where'),$('list')].forEach((e,n)=>e.animate&&e.animate([{opacity:0,transform:'translateX('+from+')'},{opacity:1,transform:'none'}],{duration:320,delay:n*60,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'}));
 }));
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
+  $('side').close();
+  openForm(null,b.dataset.add);
+});
+// play the closing animation before a sidebar or form goes away
+['side','dlg'].forEach(id=>{
+  const d=$(id),close=d.close.bind(d);
+  d.close=()=>{
+    if(!d.open||d.classList.contains('closing'))return;
+    d.classList.add('closing');
+    setTimeout(()=>{d.classList.remove('closing');close()},220);
+  };
+  d.addEventListener('cancel',e=>{e.preventDefault();d.close()});
+});
+$('back').onclick=()=>$('dlg').close();
 $('burger').onclick=()=>$('side').showModal();
 $('side').onclick=e=>{if(e.target.closest('[data-tab]')||(e.target===$('side')&&e.offsetX>$('side').offsetWidth))$('side').close()};
 // IMDb panel: asked only when opened, then kept for a day to save the OMDb limit
